@@ -68,6 +68,26 @@ router.get("/next-id", async (req, res) => {
   }
 });
 
+router.get("/current-stock-issue-id", async (req, res) => {
+  try {
+    const nextId = (await getCurrentSequence("stockIssue")) + 1;
+    const saleId = `SI-${nextId.toString().padStart(3, "0")}`;
+    res.json({ saleId, nextId });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.get("/next-stock-issue-id", async (req, res) => {
+  try {
+    const nextId = await getNextSequence("stockIssue");
+    const saleId = `SI-${nextId.toString().padStart(3, "0")}`;
+    res.json({ saleId, nextId });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 // Get all Sales
 router.get("/", async (req, res) => {
   try {

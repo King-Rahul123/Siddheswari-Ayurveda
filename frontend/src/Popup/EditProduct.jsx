@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { updateProduct, deleteProduct } from "../services/productService";
 
-export default function EditProduct({ show, product, onClose }) {
+export default function EditProduct({ show, product, onClose, onProductUpdated }) {
     const [editProduct, setEditProduct] = useState(product);
     const [savingEdit, setSavingEdit] = useState(false);
     const productNameRef = useRef(null);
@@ -61,9 +61,9 @@ export default function EditProduct({ show, product, onClose }) {
 
         try {
             const productId =
-                editProduct.itemCode ||
-                editProduct._id ||
-                editProduct.docId;
+                product?.itemCode ||
+                product?._id ||
+                product?.docId;
 
             const payload = {
                 ...editProduct,
@@ -77,16 +77,6 @@ export default function EditProduct({ show, product, onClose }) {
                 ).trim(),
 
                 hsn: editProduct.hsn ?? "",
-
-                mrp:
-                    editProduct.mrp === ""
-                        ? ""
-                        : Number(editProduct.mrp),
-
-                rate:
-                    editProduct.rate === ""
-                        ? ""
-                        : Number(editProduct.rate),
 
                 gst:
                     editProduct.gst === ""
@@ -108,10 +98,15 @@ export default function EditProduct({ show, product, onClose }) {
             delete payload.docId;
             delete payload.createdAt;
             delete payload.updatedAt;
+            delete payload.mrp;
+            delete payload.rate;
 
-            await updateProduct(productId, payload);
+            const updatedProduct = await updateProduct(productId, payload);
+            onProductUpdated?.(updatedProduct);
 
-            alert("Product updated successfully.");
+            alert(
+                "Product updated successfully. Matching saved sale bills now use the updated product name, item code, and HSN; prices and totals are unchanged."
+            );
 
             onClose();
         } catch (error) {
@@ -260,42 +255,6 @@ export default function EditProduct({ show, product, onClose }) {
                                 value={
                                     editProduct.hsn ||
                                     ""
-                                }
-                                onChange={handleEditChange}
-                            />
-                        </div>
-
-                        {/* MRP */}
-                        <div className="form-group">
-                            <label>
-                                MRP (₹)
-                            </label>
-
-                            <input
-                                name="mrp"
-                                type="number"
-                                step="any"
-                                className="form-control"
-                                value={
-                                    editProduct.mrp ?? ""
-                                }
-                                onChange={handleEditChange}
-                            />
-                        </div>
-
-                        {/* Rate */}
-                        <div className="form-group">
-                            <label>
-                                Rate (₹)
-                            </label>
-
-                            <input
-                                name="rate"
-                                type="number"
-                                step="any"
-                                className="form-control"
-                                value={
-                                    editProduct.rate ?? ""
                                 }
                                 onChange={handleEditChange}
                             />

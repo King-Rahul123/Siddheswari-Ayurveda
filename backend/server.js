@@ -83,6 +83,7 @@ app.use("/api/sales", require("./routes/saleRoutes"));
 app.use("/api/expiry-return", require("./routes/expiryReturnRoutes"));
 app.use("/api/analytics", require("./routes/analyticsRoutes"));
 app.use("/api/remedies", require("./routes/remedyRoutes"));
+app.use("/api/database", require("./routes/databaseRoutes"));
 
 app.get("/", (req, res) => {
   res.send("Siddheswari Ayurveda Node.js + Express Server Running");

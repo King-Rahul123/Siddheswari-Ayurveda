@@ -1,15 +1,27 @@
 import { useEffect, useRef, useState } from "react";
+import { subscribeCustomers } from "../services/customerService";
 import "../CSS/PopupList.css";
+
+const isShortExcessAccount = (accountType) => {
+    const type = String(accountType || "").toLowerCase().replace(/[^a-z]/g, "");
+    return type === "pl" ||
+        type.startsWith("pl") ||
+        type.includes("shortexcess") ||
+        type.includes("shortandexcess") ||
+        type === "profitandloss";
+};
 
 export default function CompanyList({
     show,
     companies = [],
     onClose,
     onSelect,
+    includeCustomers = false,
 }) {
-
+    const showCustomerLedgers = includeCustomers;
     const [search, setSearch] = useState("");
     const [selectedIndex, setSelectedIndex] = useState(0);
+    const [customerLedgers, setCustomerLedgers] = useState([]);
 
     const searchRef = useRef(null);
     const rowRefs = useRef([]);
@@ -41,15 +53,56 @@ export default function CompanyList({
         };
     }, [show, onClose]);
 
-    const filteredCompanies = (companies || []).filter((company) => {
+    useEffect(() => {
+        if (!show || !showCustomerLedgers) return;
+
+        return subscribeCustomers((customers) => {
+            setCustomerLedgers(customers || []);
+        });
+    }, [show, showCustomerLedgers]);
+
+    const customerOptions = showCustomerLedgers
+        ? customerLedgers.map((customer) => ({
+              ...customer,
+              companiesCode: customer.customerCode || customer.docId,
+              companyName: customer.name || customer.customerName || "",
+              phone: customer.phone || customer.mobile || "",
+              isCustomerLedger: true,
+              isShortExcessLedger: isShortExcessAccount(
+                  customer.accountType || customer.account_type || customer.account?.type,
+              ),
+          }))
+        : [];
+    const companyOptions = [
+        ...(companies || [])
+            .filter((company) => {
+                const accountType = company.accountType || company.account_type || company.account?.type;
+                return showCustomerLedgers || !isShortExcessAccount(accountType);
+            })
+            .map((company) => {
+                const accountType = company.accountType || company.account_type || company.account?.type;
+                return isShortExcessAccount(accountType)
+                    ? { ...company, isShortExcessLedger: true }
+                    : company;
+            }),
+        ...customerOptions,
+    ];
+
+    const filteredCompanies = companyOptions.filter((company) => {
         const text = search.toLowerCase();
         const phoneNo = company.phone || company.mobile || "";
+        const ledgerTypeMatch =
+            company.isShortExcessLedger && "short & excess".includes(text);
+        const customerTypeMatch =
+            company.isCustomerLedger && "customer".includes(text);
 
         return (
             String(company.companyName || "").toLowerCase().includes(text) ||
             String(company.companiesCode || "").toLowerCase().includes(text) ||
             String(phoneNo).toLowerCase().includes(text) ||
-            String(company.email || "").toLowerCase().includes(text)
+            String(company.email || "").toLowerCase().includes(text) ||
+            ledgerTypeMatch ||
+            customerTypeMatch
         );
     });
 
@@ -114,7 +167,7 @@ export default function CompanyList({
         <div className="popup-overlay">
             <div className="customer-popup">
                 <div className="popup-header">
-                    <h4>Select Company</h4>
+                    <h4>{showCustomerLedgers ? "Select Company or Customer" : "Select Company"}</h4>
                     <button type="button" className="popup-close" onClick={onClose} aria-label="Close">×</button>
                 </div>
 
@@ -122,7 +175,7 @@ export default function CompanyList({
                     <input
                         ref={searchRef}
                         className="form-control mb-3"
-                        placeholder="Search Company..."
+                        placeholder={showCustomerLedgers ? "Search Company or Customer..." : "Search Company..."}
                         value={search}
                         onChange={(e) => {
                             setSearch(e.target.value);
@@ -148,7 +201,9 @@ export default function CompanyList({
                                             colSpan={3}
                                             className="text-center py-4"
                                         >
-                                            No Company Found
+                                            {showCustomerLedgers
+                                                ? "No Company or Customer Found"
+                                                : "No Company Found"}
                                         </td>
                                     </tr>
                                 ) : (
@@ -168,7 +223,15 @@ export default function CompanyList({
                                             }}
                                         >
                                             <td>{company.companiesCode}</td>
-                                            <td>{company.companyName}</td>
+                                            <td>
+                                                {company.companyName}
+                                                {company.isCustomerLedger && (
+                                                    <span className="badge bg-secondary ms-2">Customer</span>
+                                                )}
+                                                {company.isShortExcessLedger && (
+                                                    <span className="badge bg-info text-dark ms-2">Short &amp; Excess</span>
+                                                )}
+                                            </td>
                                             <td>{company.phone || company.mobile || "-"}</td>
                                         </tr>
                                     ))

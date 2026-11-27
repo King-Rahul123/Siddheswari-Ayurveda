@@ -13,7 +13,7 @@ export default function EditSale() {
   const billNumber = rawBillParam ? decodeURIComponent(rawBillParam) : "";
   const { state } = useLocation();
 
-  const [billNo, setBillNo] = useState(billNumber || "");
+  const [billNo, setBillNo] = useState(String(billNumber || "").toUpperCase());
   const [invoiceDate, setInvoiceDate] = useState(
     new Date().toISOString().split("T")[0]
   );
@@ -66,7 +66,7 @@ export default function EditSale() {
     let pDateVal = Date.now();
 
     if (state) {
-      setBillNo(state.invoiceNo || state.purchaseId || state.billNumber || billNumber || "");
+      setBillNo(String(state.invoiceNo || state.purchaseId || state.billNumber || billNumber || "").toUpperCase());
       setInvoiceDate(state.invoiceDate || state.date || new Date().toISOString().split("T")[0]);
       setCustomerName(state.companyName || state.supplier || state.customerName || "");
       setMobile(state.phone || state.mobile || state.customerPhone || "");
@@ -95,7 +95,7 @@ export default function EditSale() {
       const foundSale = salesBills.find((b) => b.billNumber === billNumber);
 
       if (foundSale) {
-        setBillNo(foundSale.billNumber || billNumber || "");
+        setBillNo(String(foundSale.billNumber || billNumber || "").toUpperCase());
         setInvoiceDate(foundSale.invoiceDate || new Date().toISOString().split("T")[0]);
         setCustomerName(foundSale.customerName || "");
         setMobile(foundSale.mobile || "");
@@ -354,7 +354,7 @@ export default function EditSale() {
     const updatedData = {
       purchaseId: billNo,
       billNumber: billNo,
-      invoiceNo: billNo,
+      invoiceNo: billNo.trim().toUpperCase(),
       invoiceDate,
       date: invoiceDate,
       customerName,
@@ -452,7 +452,7 @@ export default function EditSale() {
                   type="text"
                   className="edit-meta-input"
                   value={billNo}
-                  onChange={(e) => !isExpired && setBillNo(e.target.value)}
+                  onChange={(e) => !isExpired && setBillNo(e.target.value.toUpperCase())}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
                       e.preventDefault();

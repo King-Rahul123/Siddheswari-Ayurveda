@@ -9,7 +9,17 @@ export default function CustomerLedger({ customer, bills, loading, onClose, onSe
 
     const filteredBills = (bills || []).filter((bill) => {
         const query = search.toLowerCase();
-        return [bill.saleId, bill.billNumber, bill.date, bill.customerName]
+        return [
+            bill.saleId,
+            bill.purchaseId,
+            bill.invoiceNo,
+            bill.billNumber,
+            bill.date,
+            bill.invoiceDate,
+            bill.customerName,
+            bill.companyName,
+            bill.supplier,
+        ]
             .filter(Boolean)
             .some((value) => String(value).toLowerCase().includes(query));
     });
@@ -68,11 +78,15 @@ export default function CustomerLedger({ customer, bills, loading, onClose, onSe
         const rows = [
             ["Bill Number", "Date", "Customer", "Amount", "Status"],
             ...filteredBills.map((bill) => [
-                bill.saleId || bill.billNumber || "",
-                bill.date || "",
-                bill.customerName || customer.name || customer.customerName || "",
+                bill.saleId || bill.purchaseId || bill.invoiceNo || bill.billNumber || "",
+                bill.date || bill.invoiceDate || "",
+                bill.customerName || bill.companyName || bill.supplier || customer.name || customer.customerName || "",
                 Number(bill.netAmount || bill.grandTotal || bill.totalAmount || bill.total || 0).toFixed(2),
-                bill.status || bill.paymentStatus || "-",
+                bill.isStockIssue
+                    ? "Stock Issue"
+                    : bill.isStockReceive
+                        ? "Stock Received"
+                        : bill.status || bill.paymentStatus || "-",
             ]),
         ];
         const csv = rows.map((row) => row.map(escapeCsvValue).join(",")).join("\n");
@@ -139,24 +153,30 @@ export default function CustomerLedger({ customer, bills, loading, onClose, onSe
                             </thead>
                             <tbody>
                                 {loading ? (
-                                    <tr><td colSpan={3} className="text-center text-muted py-4">Loading Bills...</td></tr>
+                                    <tr><td colSpan={4} className="text-center text-muted py-4">Loading Bills...</td></tr>
                                 ) : filteredBills.length === 0 ? (
-                                    <tr><td colSpan={3} className="text-center text-muted py-4">No Bills Found</td></tr>
+                                    <tr><td colSpan={4} className="text-center text-muted py-4">No Bills Found</td></tr>
                                 ) : (
                                     filteredBills.map((bill, index) => (
                                         <tr
                                             ref={(element) => { rowRefs.current[index] = element; }}
-                                            key={bill.saleId || bill.billNumber || bill._id || bill.id}
+                                            key={bill.saleId || bill.purchaseId || bill.invoiceNo || bill.billNumber || bill._id || bill.id}
                                             className={index === selectedIndex ? "table-primary" : ""}
                                             onClick={() => {
                                                 setSelectedIndex(index);
                                                 onSelectBill(bill);
                                             }}
                                         >
-                                            <td>{bill.saleId || bill.billNumber || "-"}</td>
-                                            <td>{bill.date || "-"}</td>
+                                            <td>{bill.saleId || bill.purchaseId || bill.invoiceNo || bill.billNumber || "-"}</td>
+                                            <td>{bill.date || bill.invoiceDate || "-"}</td>
                                             <td>₹{Number(bill.netAmount || bill.grandTotal || bill.totalAmount || bill.total || 0).toFixed(2)}</td>
-                                            <td>{bill.status || bill.paymentStatus || "-"}</td>
+                                            <td>
+                                                {bill.isStockIssue
+                                                    ? "Stock Issue"
+                                                    : bill.isStockReceive
+                                                        ? "Stock Received"
+                                                        : bill.status || bill.paymentStatus || "-"}
+                                            </td>
                                         </tr>
                                     ))
                                 )}

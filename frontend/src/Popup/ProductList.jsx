@@ -4,7 +4,12 @@ import { subscribeStock } from "../services/stockService";
 import "../CSS/PopupList.css";
 import EditProduct from "./EditProduct";
 
-export default function ProductList({ show, onClose, onSelect }) {
+export default function ProductList({
+    show,
+    onClose,
+    onSelect,
+    onlyEmptyBatch = false,
+}) {
 
     const [products, setProducts] = useState([]);
     const [stocks, setStocks] = useState([]);
@@ -99,7 +104,7 @@ export default function ProductList({ show, onClose, onSelect }) {
             stockId: s.stockId || s._id,
             itemCode: s.itemCode || s.code || "",
             productName: s.productName || s.product || "Unnamed Product",
-            batch: s.batch || "-",
+            batch: formatBatch(s.batch),
             mrp: mrpVal,
             rate: rateVal,
             expiry: s.expiryDate || s.expiry || "-",
@@ -121,14 +126,12 @@ export default function ProductList({ show, onClose, onSelect }) {
         const gstVal = Number(p.gstRate ?? p.gst ?? 0);
         const mrpVal = Array.isArray(p.mrp) ? (p.mrp[p.mrp.length - 1] || 0) : Number(p.mrp || 0);
         const rateVal = Number(p.rate || 0);
-        const batchVal = Array.isArray(p.batch) ? (p.batch[p.batch.length - 1] || "-") : (p.batch || "-");
-
         return {
             ...p,
             stockId: p._id,
             itemCode: p.itemCode || "",
             productName: p.productName || "Unnamed Product",
-            batch: batchVal,
+            batch: formatBatch(p.batch),
             mrp: mrpVal,
             rate: rateVal,
             expiry: p.expiry || "-",
@@ -143,7 +146,25 @@ export default function ProductList({ show, onClose, onSelect }) {
 
     const listToDisplay = [...stockItemsMapped, ...missingProdItems];
 
+    function formatBatch(batchValue) {
+        if (Array.isArray(batchValue)) {
+            const batches = batchValue
+                .map((batch) => String(batch ?? "").trim())
+                .filter((batch) => batch && batch !== "-" && batch !== "—" && batch.toLowerCase() !== "n/a");
+            return batches.length > 0 ? batches.join(", ") : "-";
+        }
+        if (batchValue && typeof batchValue === "object") return "-";
+
+        const batch = String(batchValue ?? "").trim();
+        return batch && batch !== "-" && batch !== "—" && batch.toLowerCase() !== "n/a"
+            ? batch
+            : "-";
+    }
+
     const filteredItems = listToDisplay.filter((item) => {
+        const hasBatch = item.batch !== "-";
+        if (onlyEmptyBatch ? hasBatch : !hasBatch) return false;
+
         const text = search.toLowerCase();
         const nameMatch = String(item.productName || "").toLowerCase().includes(text);
         const codeMatch = String(item.itemCode || "").toLowerCase().includes(text);
@@ -395,6 +416,41 @@ export default function ProductList({ show, onClose, onSelect }) {
             key={editProduct?.itemCode || editProduct?._id || editProduct?.docId || "edit-product"}
             show={editOpen}
             product={editProduct}
+            onProductUpdated={(updatedProduct) => {
+                const previousCode = String(editProduct?.itemCode || editProduct?.code || "")
+                    .trim()
+                    .toLowerCase();
+                const previousId = String(editProduct?._id || "");
+                const itemCode = String(updatedProduct.itemCode || "").trim();
+
+                setProducts((current) =>
+                    current.map((product) => {
+                        const matchesEditedProduct =
+                            (previousId && String(product._id || "") === previousId) ||
+                            (previousCode &&
+                                String(product.itemCode || product.code || "")
+                                    .trim()
+                                    .toLowerCase() === previousCode);
+                        return matchesEditedProduct
+                            ? { ...product, ...updatedProduct, docId: itemCode || product.docId }
+                            : product;
+                    }),
+                );
+                setStocks((current) =>
+                    current.map((stock) =>
+                        previousCode &&
+                        String(stock.itemCode || stock.code || "")
+                            .trim()
+                            .toLowerCase() === previousCode
+                            ? {
+                                  ...stock,
+                                  itemCode,
+                                  productName: updatedProduct.productName,
+                              }
+                            : stock,
+                    ),
+                );
+            }}
             onClose={() => {
                 setEditOpen(false);
                 setEditProduct(null);

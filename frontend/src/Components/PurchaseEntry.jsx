@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import Header from "./Header";
 import AddProduct from "../Popup/AddProduct";
 import AddCompany from "../Popup/AddCompany";
@@ -13,8 +13,13 @@ import ProductList from "../Popup/ProductList";
 import "bootstrap-icons/font/bootstrap-icons.css";
 import { addcompanies, getNextcompaniesCode, subscribecompanies } from "../services/companyService";
 import { addProduct, getNextProductCode } from "../services/productService";
-import { addPurchase, getNextPurchaseId } from "../services/purchaseService";
-import { addStock, getNextStockId } from "../services/stockService";
+import {
+    addPurchase,
+    getNextPurchaseId,
+    getCurrentStockReceiveInvoiceNo,
+    getNextStockReceiveInvoiceNo,
+} from "../services/purchaseService";
+import { addStock, getNextStockId, subscribeStock } from "../services/stockService";
 
 const createEmptyRow = () => ({
     productId: "",
@@ -31,25 +36,52 @@ const createEmptyRow = () => ({
     isDeleted: false,
 });
 
-const createRows = () =>
-    Array.from({ length: 70 }, (_, i) => ({
-        id: i + 1,
+const createRows = (items = []) =>
+    Array.from({ length: Math.max(70, items.length) }, (_, i) => ({
         ...createEmptyRow(),
+        ...(items[i] || {}),
+        id: i + 1,
     }));
+
+const formatPreviousBatch = (value) => {
+    const batches = (Array.isArray(value) ? value : [value])
+        .map((batch) => String(batch ?? "").trim())
+        .filter((batch) => batch && batch !== "-" && batch !== "—" && batch.toLowerCase() !== "n/a");
+    return batches.join(", ");
+};
+
+const formatPreviousExpiry = (value) => {
+    const expiry = String(value ?? "").trim();
+    const monthYear = expiry.match(/^(\d{1,2})\/(\d{2,4})$/);
+    if (monthYear) {
+        return `${monthYear[1].padStart(2, "0")}/${monthYear[2].slice(-2)}`;
+    }
+
+    const isoDate = expiry.match(/^\d{4}-(\d{2})-\d{2}$/);
+    if (isoDate) {
+        return `${isoDate[1]}/${expiry.slice(2, 4)}`;
+    }
+
+    return expiry === "-" || expiry === "—" ? "" : expiry;
+};
 
 export default function PurchaseEntry() {
     const navigate = useNavigate();
+    const location = useLocation();
+    const isStockReceiveMode = location.state?.entryMode === "stockReceive";
+    const purchaseImport = location.state?.purchaseImport;
+    const importedItems = Array.isArray(purchaseImport?.items) ? purchaseImport.items : [];
     const loggedInUser = JSON.parse(localStorage.getItem("loggedInUser") || "null");
     const tableRefs = useRef([]);
-    const [rows, setRows] = useState(createRows);
+    const importStateHandled = useRef(false);
+    const stockReceiveInvoiceRequest = useRef(null);
+    const [rows, setRows] = useState(() => createRows(importedItems));
 
     const popupCompanyRef = useRef(null);
     const companyRef = useRef(null);
     const productNameRef = useRef(null);
     const itemCodeRef = useRef(null);
     const hsnRef = useRef(null);
-    const mrpRef = useRef(null);
-    const rateRef = useRef(null);
     const gstRef = useRef(null);
     const unitRef = useRef(null);
     const minStockRef = useRef(null);
@@ -59,11 +91,36 @@ export default function PurchaseEntry() {
     const [showAddProductPopup, setShowAddProductPopup] = useState(false);
     const [showAddCompanyPopup, setShowAddCompanyPopup] = useState(false);
     const [showProductPopup, setShowProductPopup] = useState(false);
+    const [showPreviousBatchPopup, setShowPreviousBatchPopup] = useState(false);
+    const [stockRecords, setStockRecords] = useState([]);
+    const [previousBatchOptions, setPreviousBatchOptions] = useState([]);
+    const [previousBatchIndex, setPreviousBatchIndex] = useState(0);
+    const [previousBatchRow, setPreviousBatchRow] = useState(null);
     const [showConfirmModal, setShowConfirmModal] = useState(false);
     const [showPreviewModal, setShowPreviewModal] = useState(false);
     const [selectedRow, setSelectedRow] = useState(0);
 
     const [activeField, setActiveField] = useState("");
+    const previousBatchDialogRef = useRef(null);
+
+    useEffect(() => {
+        const unsubscribe = subscribeStock(setStockRecords);
+        return () => unsubscribe();
+    }, []);
+
+    useEffect(() => {
+        if (!purchaseImport || importStateHandled.current) return;
+
+        importStateHandled.current = true;
+        toast.success(`Loaded ${importedItems.length} purchase item(s) from CSV. Review the details before saving.`);
+        navigate(location.pathname, { replace: true, state: null });
+    }, [importedItems.length, location.pathname, navigate, purchaseImport]);
+
+    useEffect(() => {
+        if (showPreviousBatchPopup) {
+            previousBatchDialogRef.current?.focus();
+        }
+    }, [showPreviousBatchPopup]);
 
     const [newProduct, setNewProduct] = useState({
         companyName: "",
@@ -71,8 +128,6 @@ export default function PurchaseEntry() {
         itemCode: "",
         hsn: "",
         gst: "",
-        mrp: "",
-        rate: "",
         unit: "",
         minStock: "",
         discount: "",
@@ -110,6 +165,93 @@ export default function PurchaseEntry() {
             };
             return temp;
         });
+    };
+
+    const openPreviousBatches = (rowIndex) => {
+        const row = rows[rowIndex];
+        const itemCode = String(row?.itemCode || row?.productId || "").trim().toLowerCase();
+        const productName = String(row?.productName || "").trim().toLowerCase();
+        if (!row || (!itemCode && !productName)) {
+            toast.info("Select a product before searching its previous batches.");
+            return;
+        }
+
+        const options = stockRecords
+            .filter((record) => {
+                const recordCode = String(record.itemCode || record.code || "").trim().toLowerCase();
+                const recordName = String(record.productName || record.product || "").trim().toLowerCase();
+                const matchesProduct = itemCode
+                    ? recordCode === itemCode || (!recordCode && recordName === productName)
+                    : recordName === productName;
+                return matchesProduct && Boolean(formatPreviousBatch(record.batch));
+            })
+            .map((record, index) => {
+                const mrpValues = Array.isArray(record.mrp) ? record.mrp : [record.mrp];
+                const mrp = Number(mrpValues[mrpValues.length - 1] || 0);
+                const rate = Number(record.rate ?? mrp);
+                return {
+                    id: record.stockId || record._id || `${itemCode}-${index}`,
+                    batch: formatPreviousBatch(record.batch),
+                    mrp: Number.isFinite(mrp) ? mrp : 0,
+                    rate: Number.isFinite(rate) ? rate : 0,
+                    expiry: formatPreviousExpiry(record.expiryDate || record.expiry),
+                };
+            });
+
+        if (options.length === 0) {
+            toast.info("No previous batches found for this product.");
+            return;
+        }
+
+        setPreviousBatchRow(rowIndex);
+        setPreviousBatchOptions(options);
+        setPreviousBatchIndex(0);
+        setShowPreviousBatchPopup(true);
+    };
+
+    const closePreviousBatchPopup = useCallback(() => {
+        setShowPreviousBatchPopup(false);
+        setPreviousBatchRow(null);
+        requestAnimationFrame(() => lastFocusedCell.current?.focus());
+    }, []);
+
+    const selectPreviousBatch = (option) => {
+        if (previousBatchRow === null) return;
+
+        const targetRow = previousBatchRow;
+        updateRow(targetRow, {
+            batch: option.batch,
+            mrp: option.mrp,
+            rate: option.rate,
+            expiry: option.expiry,
+        });
+        setShowPreviousBatchPopup(false);
+        setPreviousBatchRow(null);
+        requestAnimationFrame(() => tableRefs.current[targetRow]?.[2]?.focus());
+    };
+
+    const handlePreviousBatchKeyDown = (event) => {
+        if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            closePreviousBatchPopup();
+            return;
+        }
+
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            setPreviousBatchIndex((index) =>
+                event.key === "ArrowDown"
+                    ? Math.min(index + 1, previousBatchOptions.length - 1)
+                    : Math.max(index - 1, 0),
+            );
+            return;
+        }
+
+        if (event.key === "Enter") {
+            event.preventDefault();
+            selectPreviousBatch(previousBatchOptions[previousBatchIndex]);
+        }
     };
 
     const getNextEditableRowIndex = useCallback((currentRowIndex) => {
@@ -232,6 +374,11 @@ export default function PurchaseEntry() {
                 break;
             }
 
+            case "F3":
+                e.preventDefault();
+                openPreviousBatches(row);
+                break;
+
             default:
                 break;
         }
@@ -304,8 +451,6 @@ export default function PurchaseEntry() {
             itemCode: "",
             hsn: "",
             gst: "",
-            mrp: "",
-            rate: "",
             unit: "",
             minStock: "",
             discount: "",
@@ -323,16 +468,11 @@ export default function PurchaseEntry() {
                 hsnCode: hsnVal,
                 gst: gstVal,
                 gstRate: gstVal,
-                mrp: Number(product.mrp || 0),
-                rate: Number(product.rate || 0),
                 minStock: Number(product.minStock || 0),
                 discount: Number(product.discount || 0)
             });
 
             toast.success("Product Added");
-
-            const mrpNum = product.mrp !== "" && product.mrp !== undefined ? Number(product.mrp) : "";
-            const rateNum = product.rate !== "" && product.rate !== undefined ? Number(product.rate) : (mrpNum || "");
 
             updateRow(selectedRow, {
                 productId: itemCode,
@@ -340,8 +480,8 @@ export default function PurchaseEntry() {
                 productName: product.productName,
                 hsn: hsnVal,
                 gst: gstVal !== 0 ? gstVal : "",
-                mrp: mrpNum,
-                rate: rateNum,
+                mrp: "",
+                rate: "",
                 discount: product.discount ? Number(product.discount) : "",
             });
 
@@ -376,10 +516,44 @@ export default function PurchaseEntry() {
 
     const [companies, setCompanies] = useState([]);
     const [showCompanySearch, setShowCompanySearch] = useState(false);
-    const [companySearchText, setCompanySearchText] = useState("");
+    const [companySearchText, setCompanySearchText] = useState(purchaseImport?.supplier || "");
+    const [companyCode, setCompanyCode] = useState("");
 
-    const [invoiceNo, setInvoiceNo] = useState("");
-    const [invoiceDate, setInvoiceDate] = useState(getToday());
+    const [invoiceNo, setInvoiceNo] = useState(
+        isStockReceiveMode ? "" : String(purchaseImport?.invoiceNo || "").toUpperCase(),
+    );
+    const [stockReceiveInvoiceError, setStockReceiveInvoiceError] = useState("");
+    const [invoiceDate, setInvoiceDate] = useState(purchaseImport?.invoiceDate || new Date().toISOString().split("T")[0]);
+    const isStockReceiveInvoicePending =
+        isStockReceiveMode && !invoiceNo && !stockReceiveInvoiceError;
+
+    useEffect(() => {
+        if (!isStockReceiveMode) {
+            stockReceiveInvoiceRequest.current = null;
+            return;
+        }
+
+        if (!stockReceiveInvoiceRequest.current) {
+            stockReceiveInvoiceRequest.current = getCurrentStockReceiveInvoiceNo();
+        }
+
+        let isActive = true;
+        stockReceiveInvoiceRequest.current
+            .then((nextInvoiceNo) => {
+                if (isActive) setInvoiceNo(nextInvoiceNo);
+            })
+            .catch((error) => {
+                console.error("Unable to generate stock receive invoice number:", error);
+                if (isActive) {
+                    setStockReceiveInvoiceError(error.message || "Unable to generate stock receive invoice number.");
+                    toast.error(error.message || "Unable to generate stock receive invoice number.");
+                }
+            });
+
+        return () => {
+            isActive = false;
+        };
+    }, [isStockReceiveMode]);
 
     const closeAddCompany = useCallback(() => {
         setShowAddCompanyPopup(false);
@@ -427,7 +601,12 @@ export default function PurchaseEntry() {
         }
 
         try {
-            const purchaseId = await getNextPurchaseId();
+            const savedInvoiceNo = isStockReceiveMode && !stockReceiveInvoiceError
+                ? await getNextStockReceiveInvoiceNo()
+                : invoiceNo.trim().toUpperCase();
+            const purchaseId = isStockReceiveMode
+                ? savedInvoiceNo
+                : await getNextPurchaseId();
             const items = rows
                 .filter((r) => !r.isDeleted && r.productName && r.productName.trim() !== "")
                 .map((r) => {
@@ -455,9 +634,10 @@ export default function PurchaseEntry() {
 
             const purchase = {
                 purchaseId,
+                companyCode,
                 companyName: companySearchText,
                 supplier: companySearchText,
-                invoiceNo,
+                invoiceNo: savedInvoiceNo,
                 invoiceDate,
                 date: invoiceDate,
                 totalItems: items.length,
@@ -493,7 +673,7 @@ export default function PurchaseEntry() {
                         <div className="purchase-toast-divider" />
 
                         <div className="purchase-toast-label">
-                            Purchase No:
+                            {isStockReceiveMode ? "Invoice No:" : "Purchase No:"}
                         </div>
 
                         <div className="purchase-no">
@@ -520,12 +700,12 @@ export default function PurchaseEntry() {
             setShowConfirmModal(false);
             setShowPreviewModal(false);
             clearForm();
-            navigate("/dashboard/purchase");
+            navigate(isStockReceiveMode ? -1 : "/dashboard/purchase");
         } catch (err) {
             console.error(err);
-            toast.error("Failed to save purchase");
+            toast.error(err.message || "Failed to save purchase");
         }
-    }, [rows, companySearchText, invoiceNo, invoiceDate, clearForm, loggedInUser, navigate, validatePurchaseFields]);
+    }, [rows, companyCode, companySearchText, invoiceNo, invoiceDate, clearForm, loggedInUser, navigate, validatePurchaseFields, isStockReceiveMode, stockReceiveInvoiceError]);
 
     useEffect(() => {
         const shortcuts = (e) => {
@@ -582,6 +762,10 @@ export default function PurchaseEntry() {
                     });
                     return;
                 }
+                if (showPreviousBatchPopup) {
+                    closePreviousBatchPopup();
+                    return;
+                }
                 navigate(-1);
             }
         };
@@ -602,7 +786,9 @@ export default function PurchaseEntry() {
         closeAddProduct,
         closeAddCompany,
         showCompanySearch,
-        showProductPopup
+        showProductPopup,
+        showPreviousBatchPopup,
+        closePreviousBatchPopup,
     ]);
 
     useEffect(() => {
@@ -694,11 +880,16 @@ export default function PurchaseEntry() {
                     <div className="product-page">
                         <div className="product-header flex justify-between">
                             <div className="text-lg font-bold">
-                                <h2>Product Entry</h2>
+                                <h2>
+                                    {location.state?.entryMode === "stockReceive"
+                                        ? "Stock Product Receive"
+                                        : "Product Entry"}
+                                </h2>
                             </div>
                             <div className="text-xs md:flex gap-4 hidden">
                                 <span><strong>Enter:</strong> Next Field</span>
                                 <span><strong>Delete:</strong> Remove Row</span>
+                                <span><strong>F3:</strong> Previous batches</span>
                                 <span><strong>F2:</strong> New Entry</span>
                                 <span><strong>End:</strong> Save</span>
                                 <span><strong>Esc:</strong> Exit</span>
@@ -719,6 +910,7 @@ export default function PurchaseEntry() {
                                         }}
                                         onChange={(e) => {
                                             setCompanySearchText(e.target.value);
+                                            setCompanyCode("");
                                         }}
                                         onKeyDown={(e) => {
                                             if (e.key === "Enter") {
@@ -737,6 +929,7 @@ export default function PurchaseEntry() {
 
                                                 if (match) {
                                                     setCompanySearchText(match.companyName);
+                                                    setCompanyCode(match.companiesCode || match.companyCode || match.customerCode || "");
                                                     invoiceRef.current?.focus();
                                                 } else {
                                                     setShowCompanySearch(true);
@@ -751,9 +944,15 @@ export default function PurchaseEntry() {
                                     <input
                                         ref={invoiceRef}
                                         type="text"
-                                        placeholder="Enter invoice number"
+                                        placeholder={
+                                            isStockReceiveInvoicePending
+                                                ? "Generating invoice number..."
+                                                : "Enter invoice number"
+                                        }
                                         value={invoiceNo}
-                                        onChange={(e) => setInvoiceNo(e.target.value)}
+                                        disabled={isStockReceiveInvoicePending}
+                                        readOnly={isStockReceiveMode && !stockReceiveInvoiceError}
+                                        onChange={(e) => setInvoiceNo(e.target.value.toUpperCase())}
                                         onKeyDown={(e) => {
                                             if (e.key === "Enter") {
                                                 e.preventDefault();
@@ -954,8 +1153,6 @@ export default function PurchaseEntry() {
                         productNameRef={productNameRef}
                         itemCodeRef={itemCodeRef}
                         hsnRef={hsnRef}
-                        mrpRef={mrpRef}
-                        rateRef={rateRef}
                         gstRef={gstRef}
                         unitRef={unitRef}
                         minStockRef={minStockRef}
@@ -980,6 +1177,7 @@ export default function PurchaseEntry() {
                     <CompanyList
                         show={showCompanySearch}
                         companies={companies}
+                        includeCustomers={isStockReceiveMode}
                         searchText={companySearchText}
                         onClose={() => {
                             setShowCompanySearch(false);
@@ -990,6 +1188,7 @@ export default function PurchaseEntry() {
                         onSelect={(company) => {
                             if (!company) return;
                             setCompanySearchText(company.companyName || "");
+                            setCompanyCode(company.companiesCode || company.companyCode || company.customerCode || "");
                             setShowCompanySearch(false);
 
                             setTimeout(() => {
@@ -1001,6 +1200,7 @@ export default function PurchaseEntry() {
                     <ProductList
                         show={showProductPopup}
                         mode="purchase"
+                        onlyEmptyBatch
                         onClose={() => {
                             setShowProductPopup(false);
 
@@ -1049,6 +1249,73 @@ export default function PurchaseEntry() {
                         }}
                     />
 
+                    {showPreviousBatchPopup && (
+                        <div
+                            className="popup-overlay"
+                            style={{ zIndex: 10000 }}
+                            onClick={closePreviousBatchPopup}
+                        >
+                            <div
+                                ref={previousBatchDialogRef}
+                                className="customer-popup"
+                                style={{ maxWidth: "680px", width: "calc(100% - 30px)" }}
+                                role="dialog"
+                                aria-modal="true"
+                                aria-labelledby="previous-batches-title"
+                                tabIndex={-1}
+                                onClick={(event) => event.stopPropagation()}
+                                onKeyDown={handlePreviousBatchKeyDown}
+                            >
+                                <div className="popup-header">
+                                    <h4 id="previous-batches-title">
+                                        Previous batches - {rows[previousBatchRow]?.productName}
+                                    </h4>
+                                    <button
+                                        type="button"
+                                        className="popup-close"
+                                        onClick={closePreviousBatchPopup}
+                                        aria-label="Close previous batches"
+                                    >
+                                        ×
+                                    </button>
+                                </div>
+                                <div className="popup-body">
+                                    <div className="table-responsive customer-table-wrapper">
+                                        <table className="table table-hover table-bordered">
+                                            <thead className="table-success sticky-top">
+                                                <tr>
+                                                    <th>Batch</th>
+                                                    <th className="text-end">MRP</th>
+                                                    <th className="text-end">Rate</th>
+                                                    <th className="text-center">Expiry</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {previousBatchOptions.map((option, index) => (
+                                                    <tr
+                                                        key={option.id}
+                                                        className={index === previousBatchIndex ? "table-primary" : ""}
+                                                        onMouseEnter={() => setPreviousBatchIndex(index)}
+                                                        onClick={() => selectPreviousBatch(option)}
+                                                        style={{ cursor: "pointer" }}
+                                                    >
+                                                        <td>{option.batch}</td>
+                                                        <td className="text-end">₹{option.mrp.toFixed(2)}</td>
+                                                        <td className="text-end">₹{option.rate.toFixed(2)}</td>
+                                                        <td className="text-center">{option.expiry || "-"}</td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                    <p className="text-muted text-sm mb-0">
+                                        Use Up/Down and Enter, or click a batch to fill this purchase row.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
                     {/* Confirmation Modal */}
                     {showConfirmModal && (
                         <div className="popup-overlay flex items-center justify-center bg-black/50 fixed inset-0 z-50">
@@ -1072,7 +1339,7 @@ export default function PurchaseEntry() {
                                         </div>
                                         <div className="flex justify-between text-gray-700">
                                             <span><strong>Invoice No:</strong></span>
-                                            <span className="font-medium">{invoiceNo || "N/A"}</span>
+                                            <span className="font-medium">{invoiceNo?.toUpperCase() || "N/A"}</span>
                                         </div>
                                         <div className="flex justify-between text-gray-700">
                                             <span><strong>Date:</strong></span>

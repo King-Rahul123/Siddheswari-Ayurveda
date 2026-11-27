@@ -12,6 +12,7 @@ import Dashboard from "./Pages/Dashboard";
 import Customer from "./Pages/Customer";
 import Sales from "./Pages/Sale";
 import Purchase from "./Pages/Purchase";
+import ShortExcess from "./Pages/ShortExcess";
 import SaleInvoice from "./Components/SaleInvoice";
 import PrintInvoice from "./Components/PrintFormate";
 import EditSale from "./Components/EditBill";
@@ -46,13 +47,14 @@ export default function App() {
         <Route element={<ProtectedRoute />}>
           {/* Dashboard */}
           <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/dashboard/customer" element={<Customer />} />
+          <Route path="/dashboard/ledger" element={<Customer />} />
           <Route path="/dashboard/sales" element={<Sales />} />
           <Route path="/dashboard/sale-report" element={<Sales />} />
           <Route path="/dashboard/sales/sale-invoice" element={<SaleInvoice />} />
           <Route path="/print-invoice" element={<PrintInvoice />} />
           <Route path="/dashboard/sales/edit/*" element={<EditSale />} />
           <Route path="/dashboard/purchase" element={<Purchase />} />
+          <Route path="/dashboard/short-excess" element={<ShortExcess />} />
           <Route path="/dashboard/purchase-report" element={<Purchase />} />
           <Route path="/dashboard/stock-report" element={<Stock />} />
           <Route path="/dashboard/purchase/purchase-entry" element={<Suspense fallback={<Loader />}><PurchaseEntry /></Suspense>} />
@@ -70,6 +72,7 @@ export default function App() {
       <ToastContainer
         position="bottom-right"
         autoClose={3000}
+        style={{ zIndex: 11001 }}
       />
     </BrowserRouter>
   );

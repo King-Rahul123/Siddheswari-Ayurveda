@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Header from "../Components/Header";
 import Sidebar from "../Components/Sidebar";
 import "../CSS/Stock.css";
@@ -8,31 +8,96 @@ import { subscribeSales } from "../services/saleService";
 import { subscribePurchases } from "../services/purchaseService";
 import ProductLedger from "../Popup/ProductLedger";
 import ProductInvoicePreview from "../Popup/ProductInvoicePreview";
+import StockExport from "../Popup/StockExport";
+import EditProduct from "../Popup/EditProduct";
 import * as XLSX from "xlsx";
 import { toast } from "react-toastify";
 import { apiFetch } from "../api/apiClient";
 
+const getTodayDate = () => {
+    const today = new Date();
+    const year = today.getFullYear();
+    const month = String(today.getMonth() + 1).padStart(2, "0");
+    const day = String(today.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+};
+
+const getDateKey = (value) => {
+    if (!value) return "";
+    if (typeof value?.toDate === "function") value = value.toDate();
+    if (value instanceof Date) {
+        if (Number.isNaN(value.getTime())) return "";
+        const year = value.getFullYear();
+        const month = String(value.getMonth() + 1).padStart(2, "0");
+        const day = String(value.getDate()).padStart(2, "0");
+        return `${year}-${month}-${day}`;
+    }
+
+    const rawValue = String(value).trim();
+    const isoDate = rawValue.match(/^(\d{4}-\d{2}-\d{2})/);
+    if (isoDate) return isoDate[1];
+
+    const localDate = rawValue.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (localDate) {
+        return `${localDate[3]}-${localDate[2].padStart(2, "0")}-${localDate[1].padStart(2, "0")}`;
+    }
+
+    const parsedDate = new Date(rawValue);
+    if (Number.isNaN(parsedDate.getTime())) return "";
+    return getDateKey(parsedDate);
+};
+
+const toFiniteNumber = (value, fallback = 0) => {
+    const candidate = Array.isArray(value) ? value[value.length - 1] : value;
+    const number = Number(candidate);
+    return Number.isFinite(number) ? number : fallback;
+};
+
 export default function Stock() {
     const [search, setSearch] = useState("");
+    const [selectedStockIndex, setSelectedStockIndex] = useState(0);
     const [products, setProducts] = useState([]);
     const [stockItems, setStockItems] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [stockError, setStockError] = useState("");
     const [showExportModal, setShowExportModal] = useState(false);
+    const [exportFromDate, setExportFromDate] = useState(getTodayDate);
+    const [exportToDate, setExportToDate] = useState(getTodayDate);
+    const [exportDataType, setExportDataType] = useState("full");
     const [statusFilter, setStatusFilter] = useState("all"); // "all" | "inStock" | "lowStock" | "outOfStock"
     const [sales, setSales] = useState([]);
     const [salesReturns, setSalesReturns] = useState([]);
+    const [salesReturnsLoading, setSalesReturnsLoading] = useState(true);
+    const [salesReturnsError, setSalesReturnsError] = useState("");
     const [purchases, setPurchases] = useState([]);
     const [selectedProduct, setSelectedProduct] = useState(null);
     const [selectedLedgerInvoice, setSelectedLedgerInvoice] = useState(null);
+    const [editProduct, setEditProduct] = useState(null);
+    const [showEditProduct, setShowEditProduct] = useState(false);
+    const searchInputRef = useRef(null);
+    const stockRowRefs = useRef([]);
+
+    useEffect(() => {
+        searchInputRef.current?.focus();
+    }, []);
 
     useEffect(() => {
         let isMounted = true;
-        const unsubStock = subscribeStock((data) => {
-            if (isMounted) {
-                setStockItems(Array.isArray(data) ? data : []);
-                setLoading(false);
-            }
-        });
+        const unsubStock = subscribeStock(
+            (data) => {
+                if (isMounted) {
+                    setStockItems(data);
+                    setStockError("");
+                    setLoading(false);
+                }
+            },
+            (error) => {
+                if (isMounted) {
+                    setStockError(error.message || "Unable to load stock data.");
+                    setLoading(false);
+                }
+            },
+        );
         const unsubProd = subscribeProducts((data) => {
             if (isMounted) {
                 setProducts(Array.isArray(data) ? data : []);
@@ -43,14 +108,27 @@ export default function Stock() {
         });
         apiFetch("/sales/returns")
             .then(async (response) => {
-                if (!response.ok || !isMounted) return;
+                if (!response.ok) {
+                    throw new Error(`Failed to load sales returns (${response.status}).`);
+                }
                 const data = await response.json();
                 const returns = Array.isArray(data)
                     ? data
-                    : data.returns || data.salesReturns || [];
+                    : data?.returns || data?.salesReturns;
+                if (!Array.isArray(returns)) {
+                    throw new Error("The sales returns response has an invalid format.");
+                }
                 if (isMounted) setSalesReturns(returns);
             })
-            .catch((error) => console.error("Product ledger return loading error:", error));
+            .catch((error) => {
+                if (!isMounted) return;
+                console.error("Product ledger return loading error:", error);
+                setSalesReturnsError(error.message || "Failed to load sales returns.");
+                toast.error("Sales return data could not be loaded. Related reports are unavailable.");
+            })
+            .finally(() => {
+                if (isMounted) setSalesReturnsLoading(false);
+            });
         const unsubPurchases = subscribePurchases((data) => {
             if (isMounted) setPurchases(Array.isArray(data) ? data : []);
         });
@@ -84,16 +162,20 @@ export default function Stock() {
 
     // Create a minStock map from products
     const prodMinStockMap = new Map();
+    const prodHsnMap = new Map();
     (products || []).forEach((p) => {
-        const code = String(p.itemCode || "").toLowerCase().trim();
-        if (code) prodMinStockMap.set(code, Number(p.minStock || 0));
+        const code = String(p.itemCode || p.code || "").toLowerCase().trim();
+        if (code) {
+            prodMinStockMap.set(code, toFiniteNumber(p.minStock));
+            prodHsnMap.set(code, p.hsnCode || p.hsn || "");
+        }
     });
 
     // Map items from stocks database collection
     const stockData = (stockItems || []).map((s, idx) => {
         const code = String(s.itemCode || s.code || "").trim();
         const name = String(s.productName || s.product || "Unnamed Product").trim();
-        const minStock = prodMinStockMap.get(code.toLowerCase()) || Number(s.minStock || 0);
+        const minStock = prodMinStockMap.get(code.toLowerCase()) ?? toFiniteNumber(s.minStock);
         const batchFormatted = formatBatch(s.batch);
 
         return {
@@ -101,17 +183,24 @@ export default function Stock() {
             code: code || "-",
             product: name,
             batch: batchFormatted,
-            stock: Number(s.qty ?? s.stock ?? 0),
+            stock: toFiniteNumber(s.qty ?? s.stock),
             minStock: minStock,
-            mrp: Number(s.mrp || s.rate || 0),
-            expiry: String(s.expiryDate || s.expiry || "-").trim() || "-"
+            mrp: toFiniteNumber(s.mrp ?? s.rate),
+            rate: toFiniteNumber(s.rate ?? s.mrp),
+            expiry: String(s.expiryDate || s.expiry || "-").trim() || "-",
+            hsn: s.hsn || prodHsnMap.get(code.toLowerCase()) || "-",
+            recordDate: s.updatedAt || s.createdAt || ""
         };
     });
 
     // Include any product from products collection not yet present in stocks collection
-    const stockCodeSet = new Set((stockItems || []).map(s => String(s.itemCode || "").toLowerCase().trim()).filter(Boolean));
+    const stockCodeSet = new Set(
+        (stockItems || [])
+            .map((item) => String(item.itemCode || item.code || "").toLowerCase().trim())
+            .filter(Boolean),
+    );
     (products || []).forEach((p, idx) => {
-        const code = String(p.itemCode || "").trim();
+        const code = String(p.itemCode || p.code || "").trim();
         if (code && !stockCodeSet.has(code.toLowerCase())) {
             const batchFormatted = formatBatch(p.batch);
             stockData.push({
@@ -119,15 +208,16 @@ export default function Stock() {
                 code: code || "-",
                 product: String(p.productName || "Unnamed Product").trim(),
                 batch: batchFormatted,
-                stock: Number(p.stock || 0),
-                minStock: Number(p.minStock || 0),
-                mrp: Number(p.mrp || 0),
-                expiry: String(p.expiry || "-").trim() || "-"
+                stock: toFiniteNumber(p.stock),
+                minStock: toFiniteNumber(p.minStock),
+                mrp: toFiniteNumber(p.mrp),
+                rate: toFiniteNumber(p.rate ?? p.mrp),
+                expiry: String(p.expiry || "-").trim() || "-",
+                hsn: p.hsnCode || p.hsn || "-",
+                recordDate: p.updatedAt || p.createdAt || ""
             });
         }
     });
-
-    const batchStockData = stockData.filter((item) => hasValidBatch(item.batch));
 
     const isProcessedReturn = (sale) => {
         const saleKeys = [
@@ -145,7 +235,10 @@ export default function Stock() {
                 .some((key) => saleKeys.includes(String(key).trim().toLowerCase()))
         );
 
-        return (sale.returnStatus || salesReturn?.status || "").toLowerCase() === "processed";
+        return (
+            String(sale.returnStatus || "").toLowerCase() === "processed" ||
+            String(salesReturn?.status || "").toLowerCase() === "processed"
+        );
     };
 
     const productLedgerEntries = selectedProduct ? [
@@ -164,7 +257,7 @@ export default function Stock() {
                     billNumber: purchase.invoiceNo || purchase.purchaseId || "-",
                     party: purchase.companyName || purchase.supplier || "-",
                     batch: item.batch || "-",
-                    quantity: Number(item.qty || 0) + Number(item.free || 0),
+                    quantity: toFiniteNumber(item.qty) + toFiniteNumber(item.free),
                     item,
                     record: purchase,
                 }))
@@ -186,19 +279,24 @@ export default function Stock() {
                     billNumber: sale.saleId || sale.billNumber || "-",
                     party: sale.customerName || sale.customer || "-",
                     batch: item.batch || "-",
-                    quantity: Number(item.qty || 0),
+                    quantity: toFiniteNumber(item.qty),
                     item,
                     record: sale,
                 }))
         ),
-    ].sort((a, b) => String(b.date).localeCompare(String(a.date))) : [];
+    ].sort((a, b) => {
+        const dateOrder = getDateKey(b.date).localeCompare(getDateKey(a.date));
+        return dateOrder || String(b.date).localeCompare(String(a.date));
+    }) : [];
 
     const getMinStockThreshold = (item) => {
-        const val = Number(item.minStock || 0);
+        const val = toFiniteNumber(item.minStock);
         return val > 0 ? val : 5;
     };
 
-    const filteredStock = batchStockData.filter((item) => {
+    const filteredStock = stockData.filter((item) => {
+        if (!hasValidBatch(item.batch)) return false;
+
         const searchLower = (search || "").toLowerCase();
         const matchesSearch = (
             (item.product || "").toLowerCase().includes(searchLower) ||
@@ -214,71 +312,393 @@ export default function Stock() {
         } else if (statusFilter === "lowStock") {
             matchesStatus = item.stock > 0 && item.stock <= threshold;
         } else if (statusFilter === "outOfStock") {
-            matchesStatus = item.stock === 0 && hasValidBatch(item.batch);
+            matchesStatus = item.stock <= 0;
         }
 
         return matchesSearch && matchesStatus;
     });
 
-    const totalProducts = batchStockData.length;
-    const productsWithBatch = totalProducts;
+    const activeStockIndex = Math.min(
+        selectedStockIndex,
+        Math.max(filteredStock.length - 1, 0),
+    );
 
-    const inStock = batchStockData.filter((x) => x.stock > getMinStockThreshold(x)).length;
-    const lowStock = batchStockData.filter(
+    useEffect(() => {
+        stockRowRefs.current[activeStockIndex]?.scrollIntoView({
+            block: "nearest",
+        });
+    }, [activeStockIndex, filteredStock.length]);
+
+    useEffect(() => {
+        const handleStockKeyboard = (event) => {
+            if (event.key === "F7") {
+                if (showExportModal || showEditProduct || selectedProduct || selectedLedgerInvoice) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                const selectedItem = filteredStock[activeStockIndex];
+                if (!selectedItem) {
+                    toast.warning("Select a product to edit.");
+                    return;
+                }
+
+                const selectedCode = String(selectedItem.code || "").trim().toLowerCase();
+                const selectedName = String(selectedItem.product || "").trim().toLowerCase();
+                const productRecord =
+                    products.find(
+                        (product) =>
+                            selectedCode !== "-" &&
+                            String(product.itemCode || product.code || "")
+                                .trim()
+                                .toLowerCase() === selectedCode,
+                    ) ||
+                    products.find(
+                        (product) =>
+                            String(product.productName || product.product || "")
+                                .trim()
+                                .toLowerCase() === selectedName,
+                    ) ||
+                    selectedItem;
+
+                setEditProduct({
+                    ...productRecord,
+                    productName: productRecord.productName || productRecord.product || "",
+                    itemCode: productRecord.itemCode || productRecord.code || "",
+                    hsn: productRecord.hsn ?? productRecord.hsnCode ?? "",
+                    mrp: Array.isArray(productRecord.mrp)
+                        ? productRecord.mrp[productRecord.mrp.length - 1] || ""
+                        : productRecord.mrp ?? "",
+                    rate: productRecord.rate ?? "",
+                    gst: productRecord.gst ?? productRecord.gstRate ?? "",
+                    minStock: productRecord.minStock ?? "",
+                    discount: productRecord.discount ?? "",
+                });
+                setShowEditProduct(true);
+                return;
+            }
+
+            if (
+                event.target !== searchInputRef.current ||
+                (event.key !== "ArrowDown" && event.key !== "ArrowUp")
+            ) {
+                return;
+            }
+
+            event.preventDefault();
+            if (filteredStock.length === 0) return;
+
+            setSelectedStockIndex((index) => {
+                const currentIndex = Math.min(index, filteredStock.length - 1);
+                return event.key === "ArrowDown"
+                    ? Math.min(currentIndex + 1, filteredStock.length - 1)
+                    : Math.max(currentIndex - 1, 0);
+            });
+        };
+
+        window.addEventListener("keydown", handleStockKeyboard, true);
+        return () => window.removeEventListener("keydown", handleStockKeyboard, true);
+    }, [
+        activeStockIndex,
+        filteredStock,
+        products,
+        selectedLedgerInvoice,
+        selectedProduct,
+        showEditProduct,
+        showExportModal,
+    ]);
+
+    const totalProducts = stockData.length;
+
+    const inStock = stockData.filter((x) => x.stock > getMinStockThreshold(x)).length;
+    const lowStock = stockData.filter(
         (x) => x.stock > 0 && x.stock <= getMinStockThreshold(x)
     ).length;
-    const outOfStock = batchStockData.filter(
-        (x) => x.stock === 0 && hasValidBatch(x.batch)
-    ).length;
+    const outOfStock = stockData.filter((x) => x.stock <= 0).length;
 
-    // Filter items with valid batch numbers for export
-    const getBatchItemsForExport = () => {
-        return batchStockData;
+    const getExportReport = () => {
+        if (!exportFromDate || !exportToDate) {
+            return { error: "Select both a start date and an end date." };
+        }
+        if (exportFromDate > exportToDate) {
+            return { error: "The start date must be on or before the end date." };
+        }
+        if (["quantity", "sales", "full"].includes(exportDataType)) {
+            if (salesReturnsLoading) {
+                return { error: "Sales return data is still loading. Please try again shortly." };
+            }
+            if (salesReturnsError) {
+                return { error: "Sales return data could not be loaded. Refresh the page before exporting." };
+            }
+        }
+
+        const isWithinDateRange = (value) => {
+            const dateKey = getDateKey(value);
+            return dateKey && dateKey >= exportFromDate && dateKey <= exportToDate;
+        };
+        const inventory = stockData;
+        const currency = (value) => toFiniteNumber(value).toFixed(2);
+        const getProductKey = (item) => {
+            const code = String(item.code || item.itemCode || item.productId || "")
+                .trim()
+                .toLowerCase();
+            if (code && code !== "-") return `code:${code}`;
+            const name = String(item.product || item.productName || item.name || "")
+                .trim()
+                .toLowerCase();
+            return `name:${name}`;
+        };
+        const getBatchKey = (item) => formatBatch(item.batch).trim().toLowerCase();
+        const productMovements = new Map();
+        const batchMovements = new Map();
+        const recordMovement = (item, direction, quantity) => {
+            const productKey = getProductKey(item);
+            if (!productMovements.has(productKey)) {
+                productMovements.set(productKey, { inward: 0, outward: 0 });
+            }
+            productMovements.get(productKey)[direction] += quantity;
+
+            const batchKey = `${productKey}::${getBatchKey(item)}`;
+            if (!batchMovements.has(batchKey)) {
+                batchMovements.set(batchKey, { inward: 0, outward: 0 });
+            }
+            batchMovements.get(batchKey)[direction] += quantity;
+        };
+
+        (purchases || [])
+            .filter((purchase) =>
+                isWithinDateRange(purchase.invoiceDate || purchase.date || purchase.createdAt),
+            )
+            .forEach((purchase) => {
+                (purchase.items || []).forEach((item) => {
+                    recordMovement(
+                        item,
+                        "inward",
+                        toFiniteNumber(item.qty) + toFiniteNumber(item.free),
+                    );
+                });
+            });
+
+        (sales || [])
+            .filter((sale) => isWithinDateRange(sale.date || sale.createdAt))
+            .filter(
+                (sale) =>
+                    String(sale.customerName || sale.customer || "")
+                        .trim()
+                        .toLowerCase() !== "short products",
+            )
+            .forEach((sale) => {
+                (sale.items || []).forEach((item) => {
+                    recordMovement(item, "outward", toFiniteNumber(item.qty));
+                });
+            });
+
+        (salesReturns || [])
+            .filter((salesReturn) => String(salesReturn.status || "").toLowerCase() === "processed")
+            .filter((salesReturn) =>
+                isWithinDateRange(salesReturn.processedAt || salesReturn.returnDate),
+            )
+            .forEach((salesReturn) => {
+                (salesReturn.items || []).forEach((item) => {
+                    recordMovement(item, "inward", toFiniteNumber(item.qty));
+                });
+            });
+
+        const reportTypes = {
+            quantity: {
+                label: "Quantity-wise stock",
+                headers: ["Product Name", "Opening Qty", "Outward Qty", "Inward Qty", "Current Stock"],
+                rows: Array.from(
+                    inventory.reduce((totals, item) => {
+                        const key = getProductKey(item);
+                        const existing = totals.get(key) || {
+                            key,
+                            product: item.product,
+                            currentStock: 0,
+                        };
+                        existing.currentStock += toFiniteNumber(item.stock);
+                        totals.set(key, existing);
+                        return totals;
+                    }, new Map()).values(),
+                ).map((item) => {
+                    const movement = productMovements.get(item.key);
+                    const inward = movement?.inward || 0;
+                    const outward = movement?.outward || 0;
+                    return [
+                        item.product,
+                        item.currentStock - inward + outward,
+                        outward,
+                        inward,
+                        item.currentStock,
+                    ];
+                }),
+            },
+            batch: {
+                label: "Batch-wise stock",
+                headers: ["Product Name", "Batch", "Qty", "MRP (₹)", "Expiry"],
+                rows: inventory
+                    .filter((item) => hasValidBatch(item.batch))
+                    .map((item) => [item.product, item.batch, item.stock, currency(item.mrp), item.expiry]),
+            },
+            mrp: {
+                label: "MRP-wise stock",
+                headers: ["Product Name", "Qty", "MRP (₹)", "Rate (₹)", "Total Amt (₹)"],
+                rows: Array.from(
+                    inventory.reduce((totals, item) => {
+                        const mrp = toFiniteNumber(item.mrp);
+                        const rate = toFiniteNumber(item.rate);
+                        const key = `${getProductKey(item)}::${mrp}::${rate}`;
+                        const existing = totals.get(key) || {
+                            product: item.product,
+                            quantity: 0,
+                            mrp,
+                            rate,
+                        };
+                        existing.quantity += toFiniteNumber(item.stock);
+                        totals.set(key, existing);
+                        return totals;
+                    }, new Map()).values(),
+                )
+                    .sort((first, second) => first.mrp - second.mrp)
+                    .map((item) => [
+                        item.product,
+                        item.quantity,
+                        currency(item.mrp),
+                        currency(item.rate),
+                        currency(item.quantity * item.mrp),
+                    ]),
+            },
+            sales: {
+                label: "Sales-wise stock",
+                headers: [
+                    "Sale Date",
+                    "Invoice",
+                    "Customer",
+                    "Product Name",
+                    "Item Code",
+                    "Batch",
+                    "Quantity Sold",
+                    "Sale Rate (₹)",
+                    "Amount (₹)",
+                ],
+                rows: (sales || [])
+                    .filter(
+                        (sale) =>
+                            isWithinDateRange(sale.date || sale.createdAt) &&
+                            !isProcessedReturn(sale),
+                    )
+                    .filter(
+                        (sale) =>
+                            String(sale.customerName || sale.customer || "")
+                                .trim()
+                                .toLowerCase() !== "short products",
+                    )
+                    .flatMap((sale) =>
+                        (sale.items || [])
+                            .filter((item) => hasValidBatch(item.batch))
+                            .map((item) => {
+                                const quantity = toFiniteNumber(item.qty);
+                                const rate = toFiniteNumber(item.rate ?? item.mrp);
+                                return [
+                                    getDateKey(sale.date || sale.createdAt),
+                                    sale.saleId || sale.billNumber || "-",
+                                    sale.customerName || sale.customer || "-",
+                                    item.productName || item.product || "-",
+                                    item.itemCode || item.productId || "-",
+                                    formatBatch(item.batch),
+                                    quantity,
+                                    currency(rate),
+                                    currency(item.amount ?? quantity * rate),
+                                ];
+                            }),
+                    ),
+            },
+            full: {
+                label: "Full stock details",
+                headers: [
+                    "Product Name",
+                    "HSN",
+                    "Batch",
+                    "Expiry",
+                    "MRP (₹)",
+                    "Opening Qty",
+                    "Inward Qty",
+                    "Outward Qty",
+                    "Current Stock",
+                    "Current Amt (₹)",
+                    "Selling Amount (₹)",
+                ],
+                rows: inventory
+                    .filter((item) => hasValidBatch(item.batch))
+                    .map((item) => {
+                        const movement = batchMovements.get(
+                            `${getProductKey(item)}::${getBatchKey(item)}`,
+                        ) || { inward: 0, outward: 0 };
+                        const currentStock = toFiniteNumber(item.stock);
+                        return [
+                            item.product,
+                            item.hsn,
+                            item.batch,
+                            item.expiry,
+                            currency(item.mrp),
+                            currentStock - movement.inward + movement.outward,
+                            movement.inward,
+                            movement.outward,
+                            currentStock,
+                            currency(currentStock * toFiniteNumber(item.rate)),
+                            currency(currentStock * toFiniteNumber(item.mrp)),
+                        ];
+                    }),
+            },
+        };
+
+        const selectedReport = reportTypes[exportDataType];
+        if (!selectedReport) {
+            return { error: "Select a valid report type." };
+        }
+
+        return { ...selectedReport, dataType: exportDataType };
     };
 
     const handleExportExcel = () => {
-        const dataToExport = getBatchItemsForExport();
-        if (dataToExport.length === 0) {
-            toast.warning("No products with valid batch numbers found to export.");
+        const report = getExportReport();
+        if (report.error) {
+            toast.warning(report.error);
+            return;
+        }
+        if (report.rows.length === 0) {
+            toast.warning("No records found for the selected dates and report type.");
             return;
         }
 
-        const exportRows = dataToExport.map((item, index) => ({
-            "Sl No": index + 1,
-            "Product Name": item.product,
-            "Item Code": item.code,
-            "Batch No": item.batch,
-            "MRP (₹)": Number(item.mrp || 0).toFixed(2),
-            "Stock Qty": item.stock,
-            "Stock Amount (₹)": (Number(item.stock || 0) * Number(item.mrp || 0)).toFixed(2),
-            "Expiry Date": item.expiry
+        const exportRows = report.rows.map((row) =>
+            Object.fromEntries(report.headers.map((header, index) => [header, row[index]])),
+        );
+        const worksheet = XLSX.utils.json_to_sheet(exportRows);
+        worksheet["!cols"] = report.headers.map((header) => ({
+            wch: Math.min(Math.max(header.length + 4, 14), 30),
         }));
 
-        const worksheet = XLSX.utils.json_to_sheet(exportRows);
         const workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, worksheet, "Stock_Batch_Report");
-
-        worksheet["!cols"] = [
-            { wch: 8 },
-            { wch: 30 },
-            { wch: 16 },
-            { wch: 18 },
-            { wch: 14 },
-            { wch: 12 },
-            { wch: 18 },
-            { wch: 16 }
-        ];
-
-        const dateStr = new Date().toISOString().split("T")[0];
-        XLSX.writeFile(workbook, `Stock_Batch_Report_${dateStr}.xlsx`);
-        toast.success(`Exported ${dataToExport.length} batch items to Excel successfully!`);
+        XLSX.utils.book_append_sheet(workbook, worksheet, report.label.slice(0, 31));
+        XLSX.writeFile(
+            workbook,
+            `Stock_${report.dataType}_${exportFromDate}_to_${exportToDate}.xlsx`,
+        );
+        toast.success(`Exported ${report.rows.length} ${report.label.toLowerCase()} records.`);
         setShowExportModal(false);
     };
 
     const handleExportPDF = () => {
-        const dataToExport = getBatchItemsForExport();
-        if (dataToExport.length === 0) {
-            toast.warning("No products with valid batch numbers found to export.");
+        const report = getExportReport();
+        if (report.error) {
+            toast.warning(report.error);
+            return;
+        }
+        if (report.rows.length === 0) {
+            toast.warning("No records found for the selected dates and report type.");
             return;
         }
 
@@ -294,24 +714,24 @@ export default function Stock() {
             year: "numeric"
         });
 
-        // Calculate total stock amount for exported batch items
-        const totalStockAmount = dataToExport.reduce((acc, item) => {
-            return acc + (Number(item.stock || 0) * Number(item.mrp || 0));
-        }, 0);
-
         const logoUrl = `${window.location.origin}/logo.png`;
-
-        const rowsHtml = dataToExport.map((item, idx) => `
+        const escapeHtml = (value) =>
+            String(value ?? "").replace(/[&<>"']/g, (character) => ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#39;",
+            })[character]);
+        const rowsHtml = report.rows.map((row, index) => `
             <tr>
-                <td style="text-align: center;">${idx + 1}</td>
-                <td style="font-weight: 600; text-align: left;">${item.product}</td>
-                <td style="text-align: center;">${item.code}</td>
-                <td style="text-align: center; font-weight: 600; color: #166534;">${item.batch}</td>
-                <td style="text-align: right;">₹${Number(item.mrp || 0).toFixed(2)}</td>
-                <td style="text-align: center; font-weight: 600;">${item.stock}</td>
-                <td style="text-align: center;">${item.expiry}</td>
+                <td style="text-align: center;">${index + 1}</td>
+                ${row.map((value) => `<td>${escapeHtml(value)}</td>`).join("")}
             </tr>
         `).join("");
+        const tableHeaders = ["Sl No", ...report.headers]
+            .map((header) => `<th>${escapeHtml(header)}</th>`)
+            .join("");
 
         const htmlContent = `
             <!DOCTYPE html>
@@ -442,7 +862,7 @@ export default function Stock() {
                     <img src="${logoUrl}" class="header-logo" alt="Logo" />
                     <div class="header-title">
                         <h1>Siddheswari Ayurveda</h1>
-                        <p>Stock Inventory Report (Products with Batch Numbers)</p>
+                        <p>${escapeHtml(report.label)} (${exportFromDate} to ${exportToDate})</p>
                     </div>
                 </div>
 
@@ -452,25 +872,19 @@ export default function Stock() {
                         <span>${dateStr}</span>
                     </div>
                     <div class="meta-item">
-                        <strong>Total Batch Products</strong>
-                        <span>${dataToExport.length}</span>
+                        <strong>Date Range</strong>
+                        <span>${exportFromDate} to ${exportToDate}</span>
                     </div>
                     <div class="meta-item">
-                        <strong>Total Stock Amount</strong>
-                        <span>₹${totalStockAmount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                        <strong>Total Records</strong>
+                        <span>${report.rows.length}</span>
                     </div>
                 </div>
 
                 <table>
                     <thead>
                         <tr>
-                            <th style="width: 40px;">Sl</th>
-                            <th style="text-align: left;">Product Name</th>
-                            <th>Code</th>
-                            <th>Batch No</th>
-                            <th style="text-align: right;">MRP</th>
-                            <th>Stock</th>
-                            <th>Expiry</th>
+                            ${tableHeaders}
                         </tr>
                     </thead>
                     <tbody>
@@ -497,11 +911,11 @@ export default function Stock() {
         printWindow.document.write(htmlContent);
         printWindow.document.close();
 
-        toast.success(`Preparing PDF with Stock Amount & Brand Watermark...`);
+        toast.success(`Preparing ${report.label.toLowerCase()} PDF...`);
         setShowExportModal(false);
     };
 
-    const eligibleBatchCount = getBatchItemsForExport().length;
+    const exportPreview = getExportReport();
 
     return (
         <div className="dashboard">
@@ -518,17 +932,23 @@ export default function Stock() {
                     <div className="stock-cards">
                         <div
                             className={`stock-card ${statusFilter === "all" ? "active" : ""}`}
-                            onClick={() => setStatusFilter("all")}
+                            onClick={() => {
+                                setSelectedStockIndex(0);
+                                setStatusFilter("all");
+                            }}
                             title="Click to view all products"
                         >
                             <i className="bi bi-box-seam-fill"></i>
-                            <h3>{productsWithBatch}</h3>
+                            <h3>{totalProducts}</h3>
                             <p>Total Products</p>
                         </div>
 
                         <div
                             className={`stock-card green ${statusFilter === "inStock" ? "active" : ""}`}
-                            onClick={() => setStatusFilter(prev => prev === "inStock" ? "all" : "inStock")}
+                            onClick={() => {
+                                setSelectedStockIndex(0);
+                                setStatusFilter(prev => prev === "inStock" ? "all" : "inStock");
+                            }}
                             title="Click to filter In Stock products"
                         >
                             <i className="bi bi-check-circle-fill"></i>
@@ -538,7 +958,10 @@ export default function Stock() {
 
                         <div
                             className={`stock-card yellow ${statusFilter === "lowStock" ? "active" : ""}`}
-                            onClick={() => setStatusFilter(prev => prev === "lowStock" ? "all" : "lowStock")}
+                            onClick={() => {
+                                setSelectedStockIndex(0);
+                                setStatusFilter(prev => prev === "lowStock" ? "all" : "lowStock");
+                            }}
                             title="Click to filter Low Stock products"
                         >
                             <i className="bi bi-exclamation-triangle-fill"></i>
@@ -548,7 +971,10 @@ export default function Stock() {
 
                         <div
                             className={`stock-card red ${statusFilter === "outOfStock" ? "active" : ""}`}
-                            onClick={() => setStatusFilter(prev => prev === "outOfStock" ? "all" : "outOfStock")}
+                            onClick={() => {
+                                setSelectedStockIndex(0);
+                                setStatusFilter(prev => prev === "outOfStock" ? "all" : "outOfStock");
+                            }}
                             title="Click to filter Out of Stock products"
                         >
                             <i className="bi bi-x-circle-fill"></i>
@@ -563,15 +989,29 @@ export default function Stock() {
                                 <i className="bi bi-search"></i>
 
                                 <input
+                                    ref={searchInputRef}
                                     type="text"
                                     placeholder="Search Product..."
                                     value={search}
-                                    onChange={(e) => setSearch(e.target.value)}
+                                    onChange={(e) => {
+                                        setSelectedStockIndex(0);
+                                        setSearch(e.target.value);
+                                    }}
+                                    title="Use Up and Down arrows to select a product; press F7 to edit it."
                                 />
                             </div>
+                            <span className="stock-keyboard-hint">
+                                Up/Down: select | F7: edit
+                            </span>
 
                             {statusFilter !== "all" && (
-                                <button className="clear-filter-btn" onClick={() => setStatusFilter("all")}>
+                                <button
+                                    className="clear-filter-btn"
+                                    onClick={() => {
+                                        setSelectedStockIndex(0);
+                                        setStatusFilter("all");
+                                    }}
+                                >
                                     <i className="bi bi-funnel-fill"></i>
                                     <span>
                                         Filter: {statusFilter === "inStock" ? "In Stock" : statusFilter === "lowStock" ? "Low Stock" : "Out of Stock"}
@@ -585,6 +1025,12 @@ export default function Stock() {
                             <i className="bi bi-download"></i>Export
                         </button>
                     </div>
+
+                    {stockError && stockItems.length > 0 && (
+                        <p className="text-danger" role="alert">
+                            Unable to refresh stock data. Showing the last loaded data.
+                        </p>
+                    )}
 
                     <div className="stock-table-card">
                         <table className="stock-table">
@@ -607,14 +1053,31 @@ export default function Stock() {
                                             Loading stock data...
                                         </td>
                                     </tr>
+                                ) : stockError && stockItems.length === 0 ? (
+                                    <tr>
+                                        <td colSpan="7" className="text-center text-danger py-4">
+                                            {stockError}
+                                        </td>
+                                    </tr>
                                 ) : filteredStock.length > 0 ? (
                                     filteredStock.map((item, index) => {
                                         const threshold = getMinStockThreshold(item);
-                                        const isOutOfStock = item.stock === 0;
+                                        const isOutOfStock = item.stock <= 0;
                                         const isLowStock = item.stock > 0 && item.stock <= threshold;
 
                                         return (
-                                            <tr key={item.id || index}>
+                                            <tr
+                                                key={item.id || index}
+                                                ref={(element) => {
+                                                    stockRowRefs.current[index] = element;
+                                                }}
+                                                className={
+                                                    index === activeStockIndex
+                                                        ? "keyboard-selected"
+                                                        : ""
+                                                }
+                                                onClick={() => setSelectedStockIndex(index)}
+                                            >
                                                 <td>{index + 1}</td>
                                                 <td>
                                                     <button
@@ -628,7 +1091,7 @@ export default function Stock() {
                                                 </td>
                                                 <td>{item.code}</td>
                                                 <td>{item.batch}</td>
-                                                <td>₹{Number(item.mrp || 0).toFixed(2)}</td>
+                                                <td>₹{toFiniteNumber(item.mrp).toFixed(2)}</td>
                                                 <td
                                                     className={
                                                         isOutOfStock
@@ -659,48 +1122,19 @@ export default function Stock() {
                 </main>
             </div>
 
-            {/* Modern Export Modal Popup */}
-            {showExportModal && (
-                <div className="export-modal-backdrop" onClick={() => setShowExportModal(false)}>
-                    <div className="export-modal" onClick={(e) => e.stopPropagation()}>
-                        <div className="export-modal-header">
-                            <h3><i className="bi bi-box-arrow-up-right"></i> Export Stock Report</h3>
-                            <button className="close-btn" onClick={() => setShowExportModal(false)}>
-                                <i className="bi bi-x-lg"></i>
-                            </button>
-                        </div>
-                        <div className="export-modal-body">
-                            <div className="export-info-box">
-                                <i className="bi bi-info-circle-fill text-xl"></i>
-                                <div>
-                                    <strong>{eligibleBatchCount} Products with Batch Numbers</strong>
-                                    <p className="m-0 text-xs text-emerald-800">Only products containing valid batch numbers will be included in the exported report.</p>
-                                </div>
-                            </div>
-
-                            <div className="export-options-grid">
-                                <div className="export-card pdf" onClick={handleExportPDF}>
-                                    <i className="bi bi-file-earmark-pdf-fill"></i>
-                                    <h4>PDF Document</h4>
-                                    <p>Print or save clean PDF report with batch details</p>
-                                    <button className="export-card-btn">
-                                        <i className="bi bi-download me-1"></i> Export PDF
-                                    </button>
-                                </div>
-
-                                <div className="export-card excel" onClick={handleExportExcel}>
-                                    <i className="bi bi-file-earmark-excel-fill"></i>
-                                    <h4>Excel Spreadsheet</h4>
-                                    <p>Download structured .xlsx file for spreadsheet analysis</p>
-                                    <button className="export-card-btn">
-                                        <i className="bi bi-download me-1"></i> Export Excel
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            )}
+            <StockExport
+                show={showExportModal}
+                onClose={() => setShowExportModal(false)}
+                fromDate={exportFromDate}
+                setFromDate={setExportFromDate}
+                toDate={exportToDate}
+                setToDate={setExportToDate}
+                dataType={exportDataType}
+                setDataType={setExportDataType}
+                exportPreview={exportPreview}
+                onExportPDF={handleExportPDF}
+                onExportExcel={handleExportExcel}
+            />
 
             <ProductLedger
                 product={selectedProduct}
@@ -714,6 +1148,21 @@ export default function Stock() {
                 product={selectedProduct}
                 entry={selectedLedgerInvoice}
                 onClose={() => setSelectedLedgerInvoice(null)}
+            />
+
+            <EditProduct
+                key={
+                    editProduct?.itemCode ||
+                    editProduct?._id ||
+                    editProduct?.docId ||
+                    "stock-edit-product"
+                }
+                show={showEditProduct}
+                product={editProduct}
+                onClose={() => {
+                    setShowEditProduct(false);
+                    setEditProduct(null);
+                }}
             />
         </div>
     );

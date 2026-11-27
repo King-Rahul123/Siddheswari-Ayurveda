@@ -99,6 +99,11 @@
     flex-wrap: wrap;
 }
 
+.stock-keyboard-hint {
+    color: #64748b;
+    font-size: 12px;
+}
+
 .clear-filter-btn {
     background: #e2e8f0;
     color: #334155;
@@ -151,6 +156,12 @@
 
 .stock-table tbody tr:hover {
   background: #f9fcf9;
+}
+
+.stock-table tbody tr.keyboard-selected {
+  background: #e8f5e9;
+  outline: 2px solid #2e7d32;
+  outline-offset: -2px;
 }
 
 .stock-product-link {
@@ -451,7 +462,8 @@
 .export-modal {
     background: #ffffff;
     width: 90%;
-    max-width: 520px;
+    max-width: 680px;
+    max-height: 90vh;
     border-radius: 20px;
     box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
     overflow: hidden;
@@ -498,6 +510,67 @@
 
 .export-modal-body {
     padding: 24px;
+    max-height: calc(90vh - 72px);
+    overflow-y: auto;
+}
+
+.export-date-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 15px;
+}
+
+.export-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    color: #334155;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.export-field input,
+.export-field select {
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    background: #ffffff;
+    color: #1e293b;
+    font: inherit;
+    font-weight: 400;
+}
+
+.export-field input:focus,
+.export-field select:focus {
+    outline: 2px solid rgba(22, 163, 74, 0.22);
+    border-color: #16a34a;
+}
+
+.export-data-type {
+    margin-bottom: 15px;
+}
+
+.export-options-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+}
+
+.export-card {
+    /* border: 2px solid #e2e8f0; */
+    border-radius: 16px;
+    /* padding: 20px 16px; */
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    background: #ffffff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
 }
 
 .export-info-box {
@@ -513,64 +586,6 @@
     font-size: 14px;
 }
 
-.export-options-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16px;
-}
-
-.export-card {
-    border: 2px solid #e2e8f0;
-    border-radius: 16px;
-    padding: 20px 16px;
-    text-align: center;
-    cursor: pointer;
-    transition: all 0.3s ease;
-    background: #ffffff;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: space-between;
-}
-
-.export-card:hover {
-    border-color: #16a34a;
-    transform: translateY(-4px);
-    box-shadow: 0 10px 20px rgba(22, 163, 74, 0.12);
-}
-
-.export-card.pdf:hover {
-    border-color: #ef4444;
-    box-shadow: 0 10px 20px rgba(239, 68, 68, 0.12);
-}
-
-.export-card i {
-    font-size: 42px;
-    margin-bottom: 10px;
-}
-
-.export-card.pdf i {
-    color: #dc2626;
-}
-
-.export-card.excel i {
-    color: #16a34a;
-}
-
-.export-card h4 {
-    margin: 0 0 6px;
-    font-size: 16px;
-    font-weight: 700;
-    color: #1e293b;
-}
-
-.export-card p {
-    font-size: 12px;
-    color: #64748b;
-    margin: 0 0 16px;
-    line-height: 1.4;
-}
-
 .export-card-btn {
     width: 100%;
     padding: 9px 12px;
@@ -582,6 +597,7 @@
     transition: all 0.2s ease;
 }
 
+/* PDF Button */
 .export-card.pdf .export-card-btn {
     background: #fef2f2;
     color: #dc2626;
@@ -592,6 +608,12 @@
     color: #ffffff;
 }
 
+/* PDF Icon Hover */
+.export-card.pdf:hover .export-card-btn i {
+    color: #ffffff;
+}
+
+/* Excel Button */
 .export-card.excel .export-card-btn {
     background: #f0fdf4;
     color: #16a34a;
@@ -600,6 +622,44 @@
 .export-card.excel:hover .export-card-btn {
     background: #16a34a;
     color: #ffffff;
+}
+
+/* Excel Icon Hover */
+.export-card.excel:hover .export-card-btn i {
+    color: #ffffff;
+}
+
+@media (max-width: 540px) {
+    .export-modal {
+        width: calc(100% - 24px);
+        max-height: calc(100vh - 24px);
+    }
+
+    .export-modal-header {
+        padding: 15px 17px;
+    }
+
+    .export-modal-header h3 {
+        font-size: 16px;
+    }
+
+    .export-modal-body {
+        padding: 17px;
+        max-height: calc(100vh - 90px);
+    }
+
+    .export-date-grid {
+        grid-template-columns: 1fr;
+        gap: 10px;
+    }
+
+    .export-options-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .export-card {
+        padding: 15px;
+    }
 }
 
 @keyframes fadeIn {

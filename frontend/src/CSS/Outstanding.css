@@ -227,6 +227,35 @@
   color: #a2aaa5;
 }
 
+.bill-search-controls {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.bill-party-select {
+  height: 43px;
+  min-width: 140px;
+  padding: 0 12px;
+  border: 1px solid #e1e7e2;
+  border-radius: 10px;
+  outline: none;
+  background: #fff;
+  color: #4b5563;
+}
+
+.bill-party-select:focus {
+  border-color: #66a96a;
+  box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.08);
+}
+
+.bill-party-select.company {
+  min-width: 180px;
+  max-width: 240px;
+}
+
 .bill-filters {
   display: flex;
   gap: 9px;
@@ -286,6 +315,10 @@
 .payment-legend i {
   font-size: 7px;
   margin-right: 4px;
+}
+
+.payment-legend .advance-balance-icon {
+  font-size: 12px;
 }
 
 .due-dot { color: #e65100; }
@@ -385,6 +418,16 @@
 .payment-method.upi {
   color: #245fa8;
   background: #edf5ff;
+}
+
+.payment-method.cheque {
+  color: #5a488e;
+  background: #f3efff;
+}
+
+.payment-method.advance {
+  color: #2e6e37;
+  background: #eef7ef;
 }
 
 .payment-method.empty {
@@ -617,6 +660,78 @@
   color: #df5c0a;
 }
 
+.advance-payment-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 9px;
+  padding: 10px 11px;
+  border: 1px solid #d6e8d8;
+  border-radius: 9px;
+  color: #52705a;
+  background: #f4faf4;
+  font-size: 10px;
+}
+
+.advance-payment-notice > i {
+  flex: 0 0 auto;
+  color: #44834c;
+  font-size: 13px;
+}
+
+.advance-payment-notice strong {
+  margin-left: auto;
+  color: #2e6e37;
+  white-space: nowrap;
+}
+
+.advance-adjust-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 13px 0 16px;
+  padding: 11px 12px;
+  border: 1px solid #d6e8d8;
+  border-radius: 10px;
+  color: #38463d;
+  background: #f7fbf7;
+  cursor: pointer;
+}
+
+.advance-adjust-option input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex: 0 0 auto;
+  accent-color: #2e7d32;
+}
+
+.advance-adjust-option > span {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+}
+
+.advance-adjust-option strong {
+  font-size: 11px;
+}
+
+.advance-adjust-option small {
+  color: #849087;
+  font-size: 9px;
+  font-weight: 400;
+}
+
+.advance-adjust-option > b {
+  color: #2e6e37;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.advance-adjust-option input:disabled {
+  cursor: not-allowed;
+}
+
 .payment-form {
   padding: 0 22px 20px;
 }
@@ -632,6 +747,11 @@
 
 .payment-form > label:not(:first-child) {
   margin-top: 17px;
+}
+
+.payment-form > label.advance-adjust-option {
+  display: flex;
+  margin: 13px 0 16px;
 }
 
 .payment-amount-input {
@@ -697,6 +817,8 @@
 
 .cash-option i { color: #d9822b; }
 .upi-option i { color: #3872c9; }
+.neft-option i { color: #3872c9; }
+.cheque-option i { color: #7058a6; }
 
 .payment-method-grid button span {
   display: block;
@@ -712,6 +834,38 @@
 
 .upi-field {
   margin-top: 15px;
+}
+
+.cheque-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 15px;
+}
+
+.cheque-field label {
+  display: block;
+  margin: 0 0 7px;
+  color: #526058;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.cheque-field input {
+  width: 100%;
+  height: 44px;
+  padding: 0 10px;
+  border: 1px solid #dfe8e1;
+  border-radius: 10px;
+  outline: none;
+  background: #fff;
+  color: #37443b;
+  font-size: 12px;
+}
+
+.cheque-field input:focus {
+  border-color: #66a96a;
+  box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.07);
 }
 
 .input-with-icon {
@@ -822,6 +976,24 @@
     width: 100%;
   }
 
+  .bill-search-controls {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .bill-search-controls .bill-search {
+    flex-basis: 100%;
+  }
+
+  .bill-party-select {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .bill-party-select.company {
+    max-width: none;
+  }
+
   .bill-filters {
     width: 100%;
   }
@@ -833,6 +1005,10 @@
 
   .payment-legend {
     display: none;
+  }
+
+  .advance-adjust-option {
+    flex-wrap: wrap;
   }
 
   .payment-balance {
@@ -926,6 +1102,12 @@
   border-bottom: 1px solid #edf0ed;
 }
 
+.preview-table .advance-allocation-value {
+  color: #2e6e37;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
 .preview-table tr.active-alloc {
   background: #f0fdf4;
 }
@@ -936,6 +1118,10 @@
 
 @media (max-width: 480px) {
   .payment-method-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .cheque-details {
     grid-template-columns: 1fr;
   }
 

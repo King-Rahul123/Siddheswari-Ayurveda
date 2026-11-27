@@ -6,6 +6,7 @@ import { subscribeDoctors } from '../services/doctorService';
 import { DEFAULT_DOCTORS, SHOW_MULTIPLE_DOCTORS } from '../data/doctorsData';
 import { getImageUrl } from '../api/config';
 import { toast } from 'react-toastify';
+import CatalogFormat from '../Components/CatalogFormat';
 
 import '../CSS/Landing.css';
 
@@ -64,6 +65,7 @@ function Landing() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState('');
   const [displayedProducts, setDisplayedProducts] = useState([]);
+  const [catalogProducts, setCatalogProducts] = useState([]);
   const hasSelectedProducts = useRef(false);
 
   // Doctors & Speciality States
@@ -76,7 +78,7 @@ function Landing() {
   useEffect(() => {
     const unsubscribe = subscribeDoctors((apiDocs) => {
       if (Array.isArray(apiDocs) && apiDocs.length > 0) {
-        setDoctorsList((prevDocs) => {
+        setDoctorsList(() => {
           const merged = [...DEFAULT_DOCTORS];
           apiDocs.forEach((doc) => {
             const existingIdx = merged.findIndex(
@@ -251,6 +253,7 @@ function Landing() {
   useEffect(() => {
     const unsubscribe = subscribeRemedies((remedies) => {
       const remedyList = Array.isArray(remedies) ? remedies : [];
+      setCatalogProducts(remedyList);
 
       if (!hasSelectedProducts.current && remedyList.length > 0) {
         const shuffledRemedies = [...remedyList];
@@ -346,7 +349,7 @@ function Landing() {
           <a href="#doctor" onClick={() => setMobileMenuOpen(false)}>Doctors</a>
           <a href="#timetable" className="md:hidden" onClick={() => setMobileMenuOpen(false)}>Visiting Hours</a>
           <a href="#treatments" onClick={() => setMobileMenuOpen(false)}>Treatments</a>
-          <a href="#remedies" onClick={() => setMobileMenuOpen(false)}>Remedies</a>
+          <a href="#remedies" onClick={() => setMobileMenuOpen(false)}>Products</a>
           <a href="#location" onClick={() => setMobileMenuOpen(false)}>Ghatal Clinic</a>
           {/* <a href="/shop" onClick={() => setMobileMenuOpen(false)}>Shop</a> */}
           <a
@@ -823,10 +826,11 @@ function Landing() {
           </div>
 
           {/* View More Button */}
-          <div className="view-more-container mt-4 text-center">
+          <div className="view-more-container product-catalog-actions mt-4 text-center">
             <button className="btn-gold-primary" onClick={() => navigate('/remedies')}>
-              View All Remedies <i className="bi bi-arrow-right"></i>
+              View All Products <i className="bi bi-arrow-right"></i>
             </button>
+            <CatalogFormat products={catalogProducts} />
           </div>
         </div>
       </section>

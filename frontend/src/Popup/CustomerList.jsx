@@ -1,9 +1,25 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { subscribeCustomers } from "../services/customerService";
+import { subscribeSales } from "../services/saleService";
 import "../CSS/PopupList.css";
 
-export default function CustomerList({ show, onClose, onSelect }) {
+const isShortExcessAccount = (accountType) => {
+    const type = String(accountType || "").toLowerCase().replace(/[^a-z]/g, "");
+    return type === "pl" ||
+        type.startsWith("pl") ||
+        type.includes("shortexcess") ||
+        type.includes("shortandexcess") ||
+        type === "profitandloss";
+};
+
+export default function CustomerList({
+    show,
+    onClose,
+    onSelect,
+    includeShortExcess = false,
+}) {
     const [customers, setCustomers] = useState([]);
+    const [sales, setSales] = useState([]);
     const [search, setSearch] = useState("");
     const [selectedIndex, setSelectedIndex] = useState(0);
 
@@ -13,7 +29,8 @@ export default function CustomerList({ show, onClose, onSelect }) {
     useEffect(() => {
         if (!show) return;
 
-        const unsubscribe = subscribeCustomers(setCustomers);
+        const unsubscribeCustomers = subscribeCustomers(setCustomers);
+        const unsubscribeSales = subscribeSales(setSales);
 
         setTimeout(() => {
             searchRef.current?.focus();
@@ -33,18 +50,64 @@ export default function CustomerList({ show, onClose, onSelect }) {
         window.addEventListener("keydown", handleEscape, true);
 
         return () => {
-            unsubscribe();
+            unsubscribeCustomers();
+            unsubscribeSales();
             window.removeEventListener("keydown", handleEscape, true);
         };
     }, [show, onClose]);
 
+    const customerBalances = useMemo(() => {
+        const balances = new Map();
+
+        sales.forEach((sale) => {
+            if (/^SI-\d+$/i.test(String(sale.saleId || sale.billNumber || sale.invoiceNumber || "").trim())) {
+                return;
+            }
+
+            const customerCode = String(sale.customerCode || "").trim();
+            if (!customerCode) return;
+
+            const total = Number(
+                sale.grandTotal || sale.netAmount || sale.totalAmount || sale.total || 0
+            );
+            const loggedPayments = Array.isArray(sale.payments)
+                ? sale.payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0)
+                : 0;
+            const paid = Math.max(Number(sale.paidAmount || 0), loggedPayments);
+            const current = balances.get(customerCode) || { total: 0, paid: 0 };
+
+            balances.set(customerCode, {
+                total: current.total + total,
+                paid: current.paid + paid,
+            });
+        });
+
+        return new Map(
+            [...balances].map(([customerCode, balance]) => [
+                customerCode,
+                {
+                    advance: Math.max(0, balance.paid - balance.total),
+                    due: Math.max(0, balance.total - balance.paid),
+                },
+            ])
+        );
+    }, [sales]);
+
     const filteredCustomers = (customers || []).filter((customer) => {
+        const accountType = customer.accountType || customer.account_type || customer.account?.type;
+        if (isShortExcessAccount(accountType) && !includeShortExcess) {
+            return false;
+        }
+
         const text = search.toLowerCase();
+        const ledgerTypeMatch =
+            isShortExcessAccount(accountType) && "short & excess".includes(text);
 
         return (
             (customer.name || "").toLowerCase().includes(text) ||
             (customer.customerCode || "").toLowerCase().includes(text) ||
-            (customer.phone || "").includes(search)
+            (customer.phone || "").includes(search) ||
+            ledgerTypeMatch
         );
     });
 
@@ -129,37 +192,58 @@ export default function CustomerList({ show, onClose, onSelect }) {
                                 <tr>
                                     <th style={{ width: "140px" }}>Customer ID</th>
                                     <th>Name</th>
-                                    <th style={{ width: "160px" }}>Phone</th>
+                                    <th style={{ width: "140px" }} className="text-center">Phone</th>
+                                    <th style={{ width: "140px" }} className="text-center">Credit</th>
+                                    <th style={{ width: "140px" }} className="text-center">Debit</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {filteredCustomers.length === 0 ? (
                                     <tr>
-                                        <td colSpan={3} className="text-center text-muted py-4">
+                                        <td colSpan={5} className="text-center text-muted py-4">
                                         No Customer Found
                                         </td>
                                     </tr>
                                 ) : (
-                                filteredCustomers.map((customer, index) => (
-                                    <tr
-                                        ref={(el) => (rowRefs.current[index] = el)}
-                                        key={customer.customerCode}
-                                        className={
-                                            index === selectedIndex
-                                            ? "table-primary"
-                                            : ""
-                                        }
-                                        onClick={() => {
-                                            setSelectedIndex(index);
-                                            onSelect(customer);
-                                            onClose();
-                                        }}
-                                    >
-                                        <td>{customer.customerCode}</td>
-                                        <td>{customer.name}</td>
-                                        <td>{customer.phone}</td>
-                                    </tr>
-                                ))
+                                    filteredCustomers.map((customer, index) => {
+                                        const balance = customerBalances.get(
+                                            String(customer.customerCode || "").trim()
+                                        ) || { advance: 0, due: 0 };
+
+                                        return <tr
+                                            ref={(el) => (rowRefs.current[index] = el)}
+                                            key={customer.customerCode}
+                                            className={
+                                                index === selectedIndex
+                                                ? "table-primary"
+                                                : ""
+                                            }
+                                            onClick={() => {
+                                                setSelectedIndex(index);
+                                                onSelect(customer);
+                                                onClose();
+                                            }}
+                                        >
+                                            <td>{customer.customerCode}</td>
+                                            <td>
+                                                {customer.name || customer.customerName}
+                                                {isShortExcessAccount(customer.accountType || customer.account_type || customer.account?.type) && (
+                                                    <span className="badge bg-info text-dark ms-2">Short &amp; Excess</span>
+                                                )}
+                                            </td>
+                                            <td className="text-center">{customer.phone}</td>
+                                            <td className="text-center">
+                                                {balance.due > 0
+                                                    ? `₹${balance.due.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`
+                                                    : "—"}
+                                            </td>
+                                            <td className="text-center">
+                                                {balance.advance > 0
+                                                    ? `₹${balance.advance.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`
+                                                    : "—"}
+                                            </td>
+                                        </tr>
+                                    })
                                 )}
                             </tbody>
                         </table>

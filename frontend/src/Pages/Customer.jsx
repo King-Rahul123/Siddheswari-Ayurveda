@@ -7,11 +7,28 @@ import Header from "../Components/Header";
 import Sidebar from "../Components/Sidebar";
 import AddCustomer from "../Popup/AddCustomer";
 import BillPreview from "../Popup/SBillPreview";
+import PBillPreview from "../Popup/PBillPreview";
 import CustomerLedger from "../Popup/CustomerLedger";
+import "../CSS/Purchase.css";
 import * as XLSX from "xlsx";
 import { subscribeCustomers, deleteCustomer } from "../services/customerService";
 import { subscribeSales } from "../services/saleService";
+import { subscribePurchases } from "../services/purchaseService";
 
+const normalizeLedgerName = (value) =>
+  String(value || "").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]/g, "");
+
+const isStockReceiveForCustomer = (purchase, customer) => {
+  if (!/^SR-\d+$/i.test(String(purchase.purchaseId || "").trim())) return false;
+
+  const purchaseCompanyCode = String(purchase.companyCode || "");
+  const customerCode = String(customer.customerCode || "");
+  if (purchaseCompanyCode && purchaseCompanyCode === customerCode) return true;
+
+  const purchaseParty = normalizeLedgerName(purchase.companyName || purchase.supplier);
+  const customerName = normalizeLedgerName(customer.name || customer.customerName);
+  return Boolean(purchaseParty && customerName && purchaseParty === customerName);
+};
 
 export default function Customer() {
   const navigate = useNavigate();
@@ -20,8 +37,11 @@ export default function Customer() {
   const [showCustomerPopup, setShowCustomerPopup] = useState(false);
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [sales, setSales] = useState([]);
+  const [purchases, setPurchases] = useState([]);
   const [salesLoading, setSalesLoading] = useState(true);
+  const [purchasesLoading, setPurchasesLoading] = useState(true);
   const [selectedBill, setSelectedBill] = useState(null);
+  const [selectedPurchase, setSelectedPurchase] = useState(null);
   const [isPreviewVisible, setIsPreviewVisible] = useState(false);
   const [isClosingPreview, setIsClosingPreview] = useState(false);
 
@@ -36,6 +56,7 @@ export default function Customer() {
     address: "",
     city: "",
     state: "",
+    accountType: "",
   });
 
   const exportToCSV = () => {
@@ -129,6 +150,15 @@ export default function Customer() {
     return () => unsubscribe();
   }, []);
 
+  useEffect(() => {
+    const unsubscribe = subscribePurchases((data) => {
+      setPurchases(data || []);
+      setPurchasesLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, []);
+
   const filteredCustomers = (customers || []).filter((customer) => {
     const custName = (customer.name || customer.customerName || "").toLowerCase();
     const custPhone = (customer.phone || "").toString();
@@ -137,17 +167,20 @@ export default function Customer() {
   });
 
   const handleDelete = async (customerCode) => {
-    if (salesLoading) {
+    if (salesLoading || purchasesLoading) {
       toast.warning("Please wait while customer bills are loading.");
       return;
     }
 
+    const customer = customers.find(
+      (item) => String(item.customerCode || "") === String(customerCode)
+    );
     const hasBills = sales.some(
       (sale) => String(sale.customerCode || "") === String(customerCode)
-    );
+    ) || (customer && purchases.some((purchase) => isStockReceiveForCustomer(purchase, customer)));
 
     if (hasBills) {
-      toast.warning("Customer cannot be deleted because bills exist against this customer.");
+      toast.warning("Customer cannot be deleted because invoices exist against this customer.");
       return;
     }
 
@@ -175,6 +208,7 @@ export default function Customer() {
         address: customer.address || "",
         city: customer.city || "",
         state: customer.state || "",
+        accountType: customer.accountType || "",
     });
 
     setEditMode(true);
@@ -187,11 +221,31 @@ export default function Customer() {
   };
 
   const customerBills = selectedCustomer
-    ? sales.filter((sale) => String(sale.customerCode || "") === String(selectedCustomer.customerCode))
+    ? [
+        ...sales
+          .filter((sale) => String(sale.customerCode || "") === String(selectedCustomer.customerCode))
+          .map((sale) => ({
+            ...sale,
+            isStockIssue: /^SI-\d+$/i.test(String(sale.saleId || "").trim()),
+          })),
+        ...purchases
+          .filter((purchase) => isStockReceiveForCustomer(purchase, selectedCustomer))
+          .map((purchase) => ({ ...purchase, isStockReceive: true })),
+      ].sort((a, b) => {
+        const dateA = new Date(a.createdAt || a.date || a.invoiceDate).getTime();
+        const dateB = new Date(b.createdAt || b.date || b.invoiceDate).getTime();
+        return (Number.isFinite(dateB) ? dateB : 0) - (Number.isFinite(dateA) ? dateA : 0);
+      })
     : [];
 
   const openBillPreview = (bill) => {
-    setSelectedBill(bill);
+    if (bill.isStockReceive) {
+      setSelectedPurchase(bill);
+      setSelectedBill(null);
+    } else {
+      setSelectedBill(bill);
+      setSelectedPurchase(null);
+    }
     setIsClosingPreview(false);
     setTimeout(() => setIsPreviewVisible(true), 15);
   };
@@ -201,6 +255,7 @@ export default function Customer() {
     setIsPreviewVisible(false);
     setTimeout(() => {
       setSelectedBill(null);
+      setSelectedPurchase(null);
       setIsClosingPreview(false);
     }, 250);
   };
@@ -237,6 +292,7 @@ export default function Customer() {
                 address: "",
                 city: "",
                 state: "",
+                accountType: "",
               });
               setShowCustomerPopup(true);
             }} >
@@ -247,7 +303,7 @@ export default function Customer() {
 
           {/* Search Section */}
           <div className="customer-toolbar">
-            <div className="search-box">
+            <div className="customer-search-box">
               <i className="bi bi-search"></i>
               <input type="text" placeholder="Search by customer name or phone..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
             </div>
@@ -265,13 +321,13 @@ export default function Customer() {
               <table className="dashboard-table">
                 <thead>
                   <tr>
-                    <th className="text-center">Sl.</th>
-                    <th className="text-center">Customer</th>
-                    <th className="text-center">Customer ID</th>
-                    <th className="text-center">Gender</th>
-                    <th className="text-center">Phone</th>
-                    <th className="text-center">Created On</th>
-                    <th className="text-center">Action</th>
+                    <th className="customer-sl text-center">Sl.</th>
+                    <th className="customer-name text-center">Customer</th>
+                    <th className="customer-id text-center">Customer ID</th>
+                    <th className="customer-gender text-center">Gender</th>
+                    <th className="customer-phone text-center">Phone</th>
+                    <th className="customer-created text-center">Created On</th>
+                    <th className="customer-action text-center">Action</th>
                   </tr>
                 </thead>
 
@@ -288,15 +344,15 @@ export default function Customer() {
                   ) : filteredCustomers.length > 0 ? (
                     filteredCustomers.map((customer, index) => (
                       <tr key={customer.docId}>
-                        <td className="text-center text-sm">{index + 1}.</td>
+                        <td className="customer-sl text-center text-sm">{index + 1}.</td>
 
-                        <td className="text-center">
+                        <td className="customer-name text-center">
                           <div className="customer-info">
                             <h6>{customer.name || customer.customerName || "-"}</h6>
                           </div>
                         </td>
 
-                        <td className="text-center text-sm">
+                        <td className="customer-id text-center text-sm">
                           {customer.customerCode ? (
                             <button
                               type="button"
@@ -308,15 +364,15 @@ export default function Customer() {
                             </button>
                           ) : "-"}
                         </td>
-                        <td className="text-center text-sm">{customer.gender || "-"}</td>
-                        <td className="text-center text-sm">{customer.phone || "-"}</td>
-                        <td className="text-center text-sm">
+                        <td className="customer-gender text-center text-sm">{customer.gender || "-"}</td>
+                        <td className="customer-phone text-center text-sm">{customer.phone || "-"}</td>
+                        <td className="customer-created text-center text-sm">
                           {customer.createdAt
                             ? (typeof customer.createdAt.toDate === "function" ? customer.createdAt.toDate().toLocaleDateString("en-IN") : new Date(customer.createdAt).toLocaleDateString("en-IN"))
                             : "-"}
                         </td>
 
-                        <td className="text-center">
+                        <td className="customer-action text-center">
                           <div className="grid grid-cols-2 gap-1 justify-center items-center">
                             <button className="action-btn edit" onClick={() => handleEdit(customer)}>
                               <i className="bi bi-pencil-fill"></i>
@@ -400,8 +456,8 @@ export default function Customer() {
           <CustomerLedger
             customer={selectedCustomer}
             bills={customerBills}
-            loading={salesLoading}
-            isPreviewOpen={Boolean(selectedBill)}
+            loading={salesLoading || purchasesLoading}
+            isPreviewOpen={Boolean(selectedBill || selectedPurchase)}
             onClose={() => setSelectedCustomer(null)}
             onSelectBill={openBillPreview}
           />
@@ -413,6 +469,12 @@ export default function Customer() {
             onClose={closeBillPreview}
             onEdit={handleBillEdit}
             isBillReturned={() => false}
+          />
+          <PBillPreview
+            purchase={selectedPurchase}
+            isVisible={isPreviewVisible}
+            isClosing={isClosingPreview}
+            onClose={closeBillPreview}
           />
         </main>
       </div>

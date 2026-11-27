@@ -9,11 +9,55 @@ import * as XLSX from "xlsx";
 
 import { subscribePurchases } from "../services/purchaseService";
 
+const normalizeCsvHeader = (value) =>
+    String(value ?? "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+
+const normalizeCsvNumber = (value) => {
+    const text = String(value ?? "").trim();
+    if (!text || text === "-" || text === "—" || text.toLowerCase() === "n/a") return "";
+    return text.replace(/[₹,%\s,]/g, "");
+};
+
+const normalizeCsvOptionalText = (value) => {
+    const text = String(value ?? "").trim();
+    return text === "-" || text === "—" || text.toLowerCase() === "n/a" ? "" : text;
+};
+
+const toDateInputValue = (value) => {
+    const text = String(value ?? "").trim();
+    if (!text) return "";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+
+    const dayFirst = text.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+    if (dayFirst) {
+        const [, day, month, year] = dayFirst;
+        const date = new Date(Number(year), Number(month) - 1, Number(day));
+        if (
+            date.getFullYear() === Number(year) &&
+            date.getMonth() === Number(month) - 1 &&
+            date.getDate() === Number(day)
+        ) {
+            return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+        }
+    }
+
+    const date = new Date(text);
+    if (Number.isNaN(date.getTime())) return "";
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+};
+
+const isStockReceiveInvoice = (purchase) =>
+    /^SR-\d+$/i.test(String(purchase.purchaseId || "").trim());
+
 export default function Purchase() {
     const navigate = useNavigate();
     const [search, setSearch] = useState("");
     const [fromDate, setFromDate] = useState("");
     const [toDate, setToDate] = useState("");
+    const [showImportPopup, setShowImportPopup] = useState(false);
+    const [importFile, setImportFile] = useState(null);
+    const [importError, setImportError] = useState("");
+    const [isExtracting, setIsExtracting] = useState(false);
     const [showExportPopup, setShowExportPopup] = useState(false);
     const [selectedPurchaseForExport, setSelectedPurchaseForExport] = useState(null);
     const [showPreviewModal, setShowPreviewModal] = useState(false);
@@ -37,6 +81,101 @@ export default function Purchase() {
     const handleOrder = () => {
         navigate("/dashboard/purchase/order");
     }
+
+    const closeImportPopup = () => {
+        setShowImportPopup(false);
+        setImportFile(null);
+        setImportError("");
+    };
+
+    const handleExtractCsv = async () => {
+        if (!importFile) {
+            setImportError("Choose a CSV file first.");
+            return;
+        }
+
+        setIsExtracting(true);
+        setImportError("");
+
+        try {
+            const workbook = XLSX.read(await importFile.arrayBuffer(), { type: "array" });
+            const firstSheetName = workbook.SheetNames[0];
+            if (!firstSheetName) {
+                setImportError("The CSV file does not contain any data.");
+                return;
+            }
+
+            const rows = XLSX.utils.sheet_to_json(workbook.Sheets[firstSheetName], {
+                header: 1,
+                defval: "",
+                raw: false,
+            }).filter((row) => row.some((cell) => String(cell).trim() !== ""));
+
+            if (rows.length < 2) {
+                setImportError("The CSV must include a header row and at least one purchase item.");
+                return;
+            }
+
+            const headers = rows[0].map(normalizeCsvHeader);
+            const getValue = (row, aliases) => {
+                const index = headers.findIndex((header) => aliases.includes(header));
+                return index === -1 ? "" : String(row[index] ?? "").trim();
+            };
+            const productNameColumn = headers.findIndex((header) =>
+                ["productname", "product", "itemname", "itemdescription", "name"].includes(header),
+            );
+            if (productNameColumn === -1) {
+                setImportError("The CSV must include a Product Name or Product column.");
+                return;
+            }
+
+            const items = rows.slice(1).map((row) => {
+                const itemCode = normalizeCsvOptionalText(
+                    getValue(row, ["itemcode", "productcode", "code", "productid", "sku"]),
+                );
+                return {
+                    productId: itemCode,
+                    itemCode,
+                    productName: normalizeCsvOptionalText(row[productNameColumn]),
+                    batch: normalizeCsvOptionalText(getValue(row, ["batch", "batchno"])),
+                    expiry: normalizeCsvOptionalText(getValue(row, ["expiry", "expirydate", "expirymmyy"])),
+                    qty: normalizeCsvNumber(getValue(row, ["qty", "quantity"])),
+                    free: normalizeCsvNumber(getValue(row, ["free", "freeqty", "freequantity"])),
+                    mrp: normalizeCsvNumber(getValue(row, ["mrp", "maximumretailprice"])),
+                    rate: normalizeCsvNumber(getValue(row, ["rate", "purchaserate"])),
+                    hsn: normalizeCsvOptionalText(getValue(row, ["hsn", "hsncode"])),
+                    gst: normalizeCsvNumber(getValue(row, ["gst", "gstpercent", "gstpercentage", "taxpercent"])),
+                };
+            }).filter((item) => item.productName);
+
+            if (items.length === 0) {
+                setImportError("No purchase items with a product name were found in the CSV.");
+                return;
+            }
+
+            const getFirstValue = (aliases) =>
+                rows.slice(1).map((row) => getValue(row, aliases)).find(Boolean) || "";
+            const invoiceDate = toDateInputValue(getFirstValue(["invoicedate", "date"]));
+            const purchaseImport = {
+                items,
+                supplier: normalizeCsvOptionalText(getFirstValue(["supplier", "companyname", "vendor", "vendorname"])),
+                invoiceNo: normalizeCsvOptionalText(
+                    getFirstValue(["invoiceno", "invoicenumber", "billno"]),
+                ).toUpperCase(),
+                invoiceDate,
+            };
+
+            closeImportPopup();
+            navigate("/dashboard/purchase/purchase-entry", {
+                state: { purchaseImport },
+            });
+        } catch (error) {
+            console.error("Unable to extract purchase CSV:", error);
+            setImportError("Could not read this CSV file. Check the file and try again.");
+        } finally {
+            setIsExtracting(false);
+        }
+    };
 
     const openPreviewModal = (purchase) => {
         setSelectedPurchaseForPreview(purchase);
@@ -77,6 +216,8 @@ export default function Purchase() {
     };
 
     const filteredPurchase = purchaseData.filter((purchase) => {
+        if (isStockReceiveInvoice(purchase)) return false;
+
         const supplierName = purchase.companyName || purchase.supplier || "";
         const invNo = purchase.invoiceNo || "";
         const pId = purchase.purchaseId || "";
@@ -307,18 +448,21 @@ export default function Purchase() {
                         <div className="flex items-center gap-2">
 
                             {loggedInUser?.role?.toLowerCase() === "admin" && (
-                            <button
-                                className="add-stock-btn"
-                                onClick={handleOrder}
-                            >
-                                <i className="bi bi-cart"></i> Order
-                            </button>
+                                <button
+                                    type="button"
+                                    className="add-stock-btn"
+                                    onClick={() => setShowImportPopup(true)}
+                                >
+                                    <i className="bi bi-file-earmark-arrow-up"></i> Import
+                                </button>
+                            )}
+                            {loggedInUser?.role?.toLowerCase() === "admin" && (
+                                <button className="add-stock-btn" onClick={handleOrder}>
+                                    <i className="bi bi-cart"></i> Order
+                                </button>
                             )}
                             
-                            <button
-                                className="add-stock-btn"
-                                onClick={handleAddProduct}
-                            >
+                            <button className="add-stock-btn" onClick={handleAddProduct}>
                                 <i className="bi bi-plus-circle"></i> Add Bill
                             </button>
                         </div>
@@ -471,6 +615,73 @@ export default function Purchase() {
                             </tbody>
                         </table>
                     </div>
+
+                    {showImportPopup && (
+                        <div
+                            className="purchase-export-modal-overlay overlay-active"
+                            onClick={closeImportPopup}
+                        >
+                            <div
+                                className="purchase-export-modal"
+                                role="dialog"
+                                aria-modal="true"
+                                aria-labelledby="purchase-import-title"
+                                style={{ width: "min(760px, calc(100vw - 32px))", maxHeight: "90vh", overflowY: "auto" }}
+                                onClick={(event) => event.stopPropagation()}
+                            >
+                                <div className="download-header">
+                                    <h4 id="purchase-import-title">
+                                        <i className="bi bi-file-earmark-arrow-up"></i>
+                                        Import Purchase CSV
+                                    </h4>
+                                    <button
+                                        type="button"
+                                        className="close-btn"
+                                        aria-label="Close import popup"
+                                        onClick={closeImportPopup}
+                                    >
+                                        <i className="bi bi-x-lg"></i>
+                                    </button>
+                                </div>
+
+                                <p className="download-text">
+                                    Select a CSV file and extract its purchase details into Purchase Entry.
+                                </p>
+
+                                <input
+                                    type="file"
+                                    accept=".csv,text/csv"
+                                    className="form-control mb-3"
+                                    onChange={(event) => {
+                                        const file = event.target.files?.[0] || null;
+                                        setImportFile(file);
+                                        setImportError(
+                                            file && !file.name.toLowerCase().endsWith(".csv")
+                                                ? "Select a .csv file."
+                                                : "",
+                                        );
+                                    }}
+                                />
+
+                                {importError && (
+                                    <p className="text-sm text-red-600 mb-3" role="alert">
+                                        {importError}
+                                    </p>
+                                )}
+
+                                <button
+                                    type="button"
+                                    className="add-stock-btn flex items-center gap-2"
+                                    disabled={!importFile || isExtracting || Boolean(importError)}
+                                    onClick={handleExtractCsv}
+                                >
+                                    <i className="bi bi-box-arrow-in-down"></i>
+                                    {isExtracting ? "Extracting..." : "Extract"}
+                                </button>
+
+                            </div>
+                        </div>
+                    )}
 
                     {showExportPopup && (
                         <div

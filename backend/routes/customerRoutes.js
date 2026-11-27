@@ -54,7 +54,8 @@ router.post("/", async (req, res) => {
 
     const customer = new Customer({
       ...customerData,
-      customerCode
+      customerCode,
+      accountType: customerData.accountType || customerData.account_type || ""
     });
 
     await customer.save();
@@ -68,10 +69,16 @@ router.post("/", async (req, res) => {
 router.put("/:code", async (req, res) => {
   try {
     const { code } = req.params;
+    const updateData = { ...req.body };
+    if ("accountType" in updateData || "account_type" in updateData) {
+      updateData.accountType = updateData.accountType || updateData.account_type || "";
+      delete updateData.account_type;
+    }
+
     const customer = await Customer.findOneAndUpdate(
       { customerCode: code },
-      req.body,
-      { new: true }
+      { $set: updateData },
+      { new: true, runValidators: true }
     );
     if (!customer) {
       return res.status(404).json({ message: "Customer not found" });

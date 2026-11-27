@@ -10,6 +10,8 @@ import {
   updateSale,
   getNextSaleId,
   getCurrentSaleId,
+  getNextStockIssueId,
+  getCurrentStockIssueId,
   getSalePdfUrl,
   subscribeSales,
 } from "../services/saleService";
@@ -25,6 +27,7 @@ export default function SaleInvoice() {
   const { state } = useLocation();
   const editingSale = state?.sale || null;
   const isEditMode = Boolean(editingSale?.saleId);
+  const isStockIssueMode = state?.entryMode === "stockIssue";
   const [customer, setCustomer] = useState({
     customerCode: editingSale?.customerCode || "",
     customerName: editingSale?.customerName || "",
@@ -99,14 +102,21 @@ export default function SaleInvoice() {
 
     async function loadBillNo() {
       try {
-        const id = await getCurrentSaleId();
+        const id = isStockIssueMode
+          ? await getCurrentStockIssueId()
+          : await getCurrentSaleId();
         setSaleId(id);
       } catch (err) {
         console.error("Error fetching sale ID:", err);
+        setToast({
+          show: true,
+          message: err.message || "Unable to generate invoice number.",
+          type: "error",
+        });
       }
     }
     loadBillNo();
-  }, [isEditMode]);
+  }, [isEditMode, isStockIssueMode]);
 
   useEffect(() => {
     const unsubscribe = subscribeSales((sales) => {
@@ -396,7 +406,11 @@ export default function SaleInvoice() {
         0
       );
 
-      const generatedSaleId = isEditMode ? saleId : await getNextSaleId();
+      const generatedSaleId = isEditMode
+        ? saleId
+        : isStockIssueMode
+          ? await getNextStockIssueId()
+          : await getNextSaleId();
 
       const saleData = {
         saleId: generatedSaleId,
@@ -433,7 +447,9 @@ export default function SaleInvoice() {
         return { saleId: saleData.saleId };
       }
 
-      const nextDisplayId = await getCurrentSaleId();
+      const nextDisplayId = isStockIssueMode
+        ? await getCurrentStockIssueId()
+        : await getCurrentSaleId();
       setSaleId(nextDisplayId);
 
       // Clear customer
@@ -553,7 +569,13 @@ export default function SaleInvoice() {
                 className="bi bi-arrow-left bg-gray-500 py-1 px-2 text-white rounded-lg cursor-pointer"
                 onClick={() => window.history.back()}
               ></i>
-              <h2>{isEditMode ? "Edit Sales Invoice" : "Sales Invoice"}</h2>
+              <h2>
+                {isEditMode
+                  ? "Edit Sales Invoice"
+                  : isStockIssueMode
+                    ? "Stock Product Issue"
+                    : "Sales Invoice"}
+              </h2>
             </div>
             <div className="flex items-center gap-2">
               <button
@@ -581,7 +603,7 @@ export default function SaleInvoice() {
             <div className="invoice-info">
               <input
                 type="text"
-                placeholder="Sale ID"
+                placeholder={isStockIssueMode ? "Invoice No" : "Sale ID"}
                 value={saleId}
                 readOnly
               />
@@ -844,6 +866,7 @@ export default function SaleInvoice() {
         {showCustomerPopup && (
           <CustomerList
             show={showCustomerPopup}
+            includeShortExcess={isStockIssueMode}
             onClose={() => {
               setShowCustomerPopup(false);
               setTimeout(() => {
@@ -853,7 +876,7 @@ export default function SaleInvoice() {
             onSelect={(customerData) => {
               setCustomer({
                 customerCode: customerData.customerCode,
-                customerName: customerData.name,
+                customerName: customerData.name || customerData.customerName,
                 phone: customerData.phone,
                 gender: customerData.gender,
               });

@@ -20,6 +20,7 @@ export default function AddCustomer({
         address: "",
         city: "",
         state: "",
+        accountType: "",
     };
 
     const [localForm, setLocalForm] = useState(emptyCustomer);
@@ -154,15 +155,27 @@ export default function AddCustomer({
                                 <input type="tel" name="phone" placeholder="Enter mobile number" value={form.phone} onChange={handleChange} required />
                             </div>
 
-                            <div className="form-group">
-                                <label>Type / Gender *</label>
-                                <select name="gender" value={form.gender} onChange={handleChange} required >
-                                    <option value="">Select Type</option>
-                                    <option value="Male">Male</option>
-                                    <option value="Female">Female</option>
-                                    <option value="Other">Other</option>
-                                    <option value="Shop">Shop</option>
-                                </select>
+                            <div className="popup-grid">
+                                <div className="form-group">
+                                    <label>Type / Gender *</label>
+                                    <select name="gender" value={form.gender} onChange={handleChange} required >
+                                        <option value="" disabled>Select Type</option>
+                                        <option value="Male">Male</option>
+                                        <option value="Female">Female</option>
+                                        <option value="Other">Other</option>
+                                        <option value="Shop">Shop</option>
+                                    </select>
+                                </div>
+                                <div className="form-group">
+                                    <label>A/C type</label>
+                                    <select name="accountType" value={form.accountType} onChange={handleChange} >
+                                        <option value="" disabled>Select A/C Type</option>
+                                        <option value="Sundry Debtors">Sundry Debtors</option>
+                                        <option value="Sundry Creditors">Sundry Creditors</option>
+                                        <option value="Cash/Bank">Cash/Bank</option>
+                                        <option value="P&L">Short & Excess</option>
+                                    </select>
+                                </div>
                             </div>
 
                             <div className="form-group">

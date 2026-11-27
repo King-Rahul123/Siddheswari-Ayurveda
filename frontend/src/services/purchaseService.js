@@ -8,6 +8,22 @@ export const getNextPurchaseId = async () => {
   return data.purchaseId;
 };
 
+export const getNextStockReceiveInvoiceNo = async () => {
+  const res = await apiFetch("/purchases/next-stock-receive-invoice");
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || "Failed to generate stock receive invoice number");
+  if (!data.invoiceNo) throw new Error("The stock receive invoice number response is invalid");
+  return data.invoiceNo;
+};
+
+export const getCurrentStockReceiveInvoiceNo = async () => {
+  const res = await apiFetch("/purchases/current-stock-receive-invoice");
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || "Failed to fetch current stock receive invoice number");
+  if (!data.invoiceNo) throw new Error("The stock receive invoice number response is invalid");
+  return data.invoiceNo;
+};
+
 // Save Purchase with Items
 export const addPurchase = async (purchaseData, items) => {
   const res = await apiFetch("/purchases", {
@@ -39,7 +55,11 @@ export const subscribePurchases = (callback) => {
       if (res.ok) {
         const purchases = await res.json();
         if (isMounted) {
-          callback(purchases.map((p) => ({ docId: p.purchaseId || p._id, ...p })));
+          callback(purchases.map((p) => ({
+            docId: p.purchaseId || p._id,
+            ...p,
+            invoiceNo: String(p.invoiceNo || "").toUpperCase(),
+          })));
         }
       }
     } catch (err) {

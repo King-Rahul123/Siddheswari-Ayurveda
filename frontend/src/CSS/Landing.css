@@ -2733,8 +2733,65 @@ body {
     text-align: center;
 }
 
+.product-catalog-actions {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.btn-catalog-download {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    min-height: 48px;
+    padding: 0.9rem 2rem;
+    border: 1px solid rgba(181, 137, 31, 0.45);
+    border-radius: 50px;
+    background: #ffffff;
+    color: var(--clr-emerald-deep);
+    font-size: 0.98rem;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 6px 20px rgba(10, 46, 35, 0.12);
+    transition: all 0.3s cubic-bezier(0.165, 0.84, 0.44, 1);
+}
+
+.btn-catalog-download i {
+    color: #c0392b;
+    font-size: 1.1rem;
+}
+
+.btn-catalog-download:hover:not(:disabled) {
+    transform: translateY(-3px);
+    border-color: var(--accent-gold-primary);
+    box-shadow: 0 10px 24px rgba(10, 46, 35, 0.18);
+}
+
+.btn-catalog-download:disabled {
+    cursor: wait;
+    opacity: 0.65;
+}
+
 .mt-4 {
     margin-top: 2rem !important;
+}
+
+@media (max-width: 768px) {
+    .product-catalog-actions {
+        width: 100%;
+        flex-direction: column;
+    }
+
+    .product-catalog-actions .btn-gold-primary,
+    .product-catalog-actions .btn-catalog-download {
+        width: 100%;
+        min-height: 46px;
+        padding: 0.8rem 1rem;
+        font-size: 0.88rem;
+    }
 }
 
 .text-center {

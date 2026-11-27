@@ -105,7 +105,7 @@ export default function PBillPreview({ purchase, isVisible, isClosing, onClose }
                                 </span>
                             </div>
                         </div>
-                        <div><span className="text-gray-500 text-xs block font-medium">Supplier Invoice No</span><strong className="text-gray-800 font-semibold font-mono">{purchase.invoiceNo || "-"}</strong></div>
+                        <div><span className="text-gray-500 text-xs block font-medium">Supplier Invoice No</span><strong className="text-gray-800 font-semibold font-mono">{purchase.invoiceNo?.toUpperCase() || "-"}</strong></div>
                         <div><span className="text-gray-500 text-xs block font-medium">Company / Supplier</span><strong className="text-gray-800 font-semibold">{purchase.companyName || purchase.supplier || "-"}</strong></div>
                         <div><span className="text-gray-500 text-xs block font-medium">Invoice Date</span><strong className="text-gray-800 font-semibold">{formatPurchaseDate(purchase.invoiceDate || purchase.date)}</strong></div>
                     </div>

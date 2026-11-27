@@ -20,20 +20,27 @@ export const addStock = async (stock) => {
 };
 
 // Subscribe Stock
-export const subscribeStock = (callback) => {
+export const subscribeStock = (callback, onError) => {
   let isMounted = true;
 
   const fetchStock = async () => {
     try {
       const res = await apiFetch("/stock");
-      if (res.ok) {
-        const stockList = await res.json();
-        if (isMounted && Array.isArray(stockList)) {
-          callback(stockList.map((s) => ({ docId: s.stockId || s._id, ...s })));
-        }
+      if (!res.ok) {
+        throw new Error(`Failed to fetch stock (${res.status}).`);
+      }
+
+      const stockList = await res.json();
+      if (!Array.isArray(stockList)) {
+        throw new Error("The stock response has an invalid format.");
+      }
+
+      if (isMounted) {
+        callback(stockList.map((s) => ({ docId: s.stockId || s._id, ...s })));
       }
     } catch (err) {
       console.error("Error fetching stock:", err);
+      if (isMounted) onError?.(err);
     }
   };
 

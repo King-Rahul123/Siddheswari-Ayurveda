@@ -17,6 +17,20 @@ export const getNextSaleId = async () => {
   return data.saleId;
 };
 
+export const getCurrentStockIssueId = async () => {
+  const res = await apiFetch("/sales/current-stock-issue-id");
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || "Failed to fetch current stock issue ID");
+  return data.saleId;
+};
+
+export const getNextStockIssueId = async () => {
+  const res = await apiFetch("/sales/next-stock-issue-id");
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || "Failed to generate stock issue ID");
+  return data.saleId;
+};
+
 // Save Sale with Items
 export const addSale = async (saleData, items) => {
   const res = await apiFetch("/sales", {

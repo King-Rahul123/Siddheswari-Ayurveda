@@ -780,7 +780,7 @@ export default function Order() {
                                         <strong>{totalOrderQty}</strong>
                                     </div>
                                     <div>
-                                        <span>Estimated Order Value (MRP)</span>
+                                        <span>Net Amount (Rate)</span>
                                         <strong>₹{estimatedTotal.toFixed(2)}</strong>
                                     </div>
                                 </div>

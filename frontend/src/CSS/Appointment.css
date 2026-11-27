@@ -40,6 +40,24 @@
     font-size:18px;
 }
 
+.add-doctor-btn{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    border:none;
+    background:linear-gradient(135deg,#2e7d32,#43a047);
+    color:#fff;
+    padding:12px 22px;
+    border-radius:10px;
+    cursor:pointer;
+    font-weight:600;
+    transition:.3s;
+}
+
+.add-doctor-btn i{
+    font-size:18px;
+}
+
 /* ================= Toolbar ================= */
 
 .appointment-toolbar{
@@ -381,4 +399,212 @@
 
 .export-option:hover{
     transform:translateY(-2px);
+}
+
+@media (max-width: 768px) {
+    .appointment-header {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 12px;
+        margin-bottom: 16px;
+    }
+
+    .appointment-header h2 {
+        font-size: 21px;
+        line-height: 1.25;
+    }
+
+    .appointment-header p {
+        margin-bottom: 0;
+        font-size: 12px;
+    }
+
+    .appointment-header-actions {
+        width: 100%;
+        flex-wrap: wrap;
+        gap: 8px !important;
+    }
+
+    .add-doctor-btn,
+    .add-appointment-btn {
+        flex: 1 1 auto;
+        justify-content: center;
+        min-height: 42px;
+        padding: 10px 12px;
+        font-size: 13px;
+    }
+
+    .appointment-toolbar {
+        align-items: stretch;
+        flex-direction: column;
+        gap: 10px;
+        margin-bottom: 16px;
+    }
+
+    .search-box {
+        width: 100%;
+    }
+
+    .search-box input,
+    .appointment-filter,
+    .today-btn {
+        height: 42px;
+    }
+
+    .search-box input {
+        font-size: 13px;
+    }
+
+    .toolbar-right {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        width: 100%;
+    }
+
+    .toolbar-right .appointment-filter,
+    .toolbar-right .today-btn {
+        width: 100%;
+    }
+
+    .today-btn {
+        justify-content: center;
+    }
+
+    .appointment-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        margin-bottom: 16px;
+    }
+
+    .summary-card {
+        min-width: 0;
+        padding: 12px;
+        gap: 8px;
+        border-left-width: 4px;
+    }
+
+    .summary-icon {
+        width: 42px;
+        height: 42px;
+        min-width: 42px;
+        font-size: 19px;
+    }
+
+    .summary-card h5 {
+        font-size: 11px;
+        line-height: 1.2;
+    }
+
+    .summary-card h2 {
+        font-size: 22px;
+    }
+
+    .appointment-table-card {
+        padding: 10px;
+        border-radius: 12px;
+    }
+
+    .appointment-table-card .table-responsive {
+        width: 100%;
+        overflow-x: hidden;
+    }
+
+    .appointment-table-card .dashboard-table {
+        min-width: 0;
+        table-layout: fixed;
+    }
+
+    .appointment-table-card .dashboard-table th,
+    .appointment-table-card .dashboard-table td {
+        padding: 8px 3px;
+        font-size: 11px;
+        overflow-wrap: anywhere;
+    }
+
+    .appointment-table-card .appointment-sl,
+    .appointment-table-card .appointment-id,
+    .appointment-table-card .appointment-doctor,
+    .appointment-table-card .appointment-doctor {
+        display: none;
+    }
+
+    .appointment-table-card .appointment-date {
+        width: 27%;
+    }
+
+    .appointment-table-card .appointment-customer {
+        width: 35%;
+    }
+
+    .appointment-table-card .appointment-status {
+        width: 23%;
+    }
+
+    .appointment-table-card .appointment-action {
+        width: 15%;
+    }
+
+    .status-badge {
+        display: inline-block;
+        max-width: 100%;
+        padding: 4px 6px;
+        font-size: 9px;
+        line-height: 1.2;
+        overflow-wrap: anywhere;
+    }
+
+    .action-group {
+        gap: 4px;
+        flex-direction: column;
+        align-items: center;
+    }
+
+    .action-btn {
+        width: 28px;
+        height: 28px;
+        padding: 0;
+    }
+
+    .action-btn i {
+        font-size: 12px;
+    }
+
+    .empty-state {
+        padding: 36px 8px !important;
+    }
+
+    .empty-state i {
+        font-size: 38px;
+    }
+
+    .customer-export-modal {
+        width: calc(100% - 32px);
+        max-width: 420px;
+        padding: 20px;
+    }
+}
+
+@media (max-width: 420px) {
+    .appointment-summary {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .summary-card {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .toolbar-right {
+        grid-template-columns: 1fr;
+    }
+
+    .appointment-header-actions {
+        flex-direction: column;
+    }
+
+    .add-doctor-btn,
+    .add-appointment-btn {
+        width: 100%;
+    }
 }

@@ -1,7 +1,9 @@
 const express = require("express");
 const router = express.Router();
+const mongoose = require("mongoose");
 const Product = require("../models/Product");
 const Stock = require("../models/Stock");
+const Sale = require("../models/Sale");
 const { getNextSequence } = require("../models/Counter");
 const authMiddleware = require("../middleware/authMiddleware");
 
@@ -26,6 +28,87 @@ router.get("/", async (req, res) => {
     res.json(products);
   } catch (error) {
     res.status(500).json({ message: error.message });
+  }
+});
+
+// Update Product
+router.put("/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const product =
+      (await Product.findOne({ itemCode: id })) ||
+      (mongoose.Types.ObjectId.isValid(id) ? await Product.findById(id) : null);
+
+    if (!product) {
+      return res.status(404).json({ message: "Product not found." });
+    }
+
+    const productName = String(req.body.productName ?? product.productName).trim();
+    const itemCode = String(req.body.itemCode ?? product.itemCode).trim();
+    if (!productName || !itemCode) {
+      return res.status(400).json({ message: "Product name and item code are required." });
+    }
+
+    const duplicate = await Product.findOne({
+      itemCode,
+      _id: { $ne: product._id },
+    });
+    if (duplicate) {
+      return res.status(409).json({ message: "That item code is already in use." });
+    }
+
+    const previousItemCode = product.itemCode;
+    const parseNumber = (value, fallback, fieldName) => {
+      if (value === undefined) return fallback;
+      const parsed = Number(value === "" || value === null ? 0 : value);
+      if (!Number.isFinite(parsed)) {
+        throw new Error(`${fieldName} must be a valid number.`);
+      }
+      return parsed;
+    };
+
+    const gst = parseNumber(req.body.gst ?? req.body.gstRate, product.gst ?? product.gstRate, "GST");
+    const minStock = parseNumber(req.body.minStock, product.minStock, "Minimum stock");
+    const discount = parseNumber(req.body.discount, product.discount, "Discount");
+    const hsn = String(req.body.hsn ?? req.body.hsnCode ?? product.hsn ?? product.hsnCode ?? "").trim();
+
+    product.productName = productName;
+    product.itemCode = itemCode;
+    product.gst = gst;
+    product.gstRate = gst;
+    product.hsn = hsn;
+    product.hsnCode = hsn;
+    product.minStock = minStock;
+    product.discount = discount;
+    await product.save();
+
+    const stockUpdate = {
+      itemCode,
+      productName,
+      gst,
+      hsn,
+    };
+    await Stock.updateMany({ itemCode: previousItemCode }, { $set: stockUpdate });
+    await Sale.updateMany(
+      { "items.itemCode": previousItemCode },
+      {
+        $set: {
+          "items.$[item].itemCode": itemCode,
+          "items.$[item].productName": productName,
+          "items.$[item].hsn": hsn,
+        },
+      },
+      { arrayFilters: [{ "item.itemCode": previousItemCode }] },
+    );
+
+    return res.json(product);
+  } catch (error) {
+    const statusCode = error.code === 11000
+      ? 409
+      : error.name === "ValidationError" || error.message?.includes("must be a valid number")
+        ? 400
+        : 500;
+    return res.status(statusCode).json({ message: error.message });
   }
 });
 

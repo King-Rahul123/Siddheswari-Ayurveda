@@ -9,6 +9,9 @@ import { subscribeSales } from "../services/saleService";
 import { API_BASE_URL } from "../api/config";
 import { apiFetch } from "../api/apiClient";
 
+const isStockIssueInvoice = (sale) =>
+    /^SI-\d+$/i.test(String(sale.saleId || sale.billNumber || sale.invoiceNumber || "").trim());
+
 export default function Sales() {
 
     const navigate = useNavigate();
@@ -55,7 +58,7 @@ export default function Sales() {
 
     useEffect(() => {
         const unsubscribe = subscribeSales((data) => {
-            setSalesData(data);
+            setSalesData(data.filter((sale) => !isStockIssueInvoice(sale)));
             setLoading(false);
         });
 
@@ -168,7 +171,7 @@ export default function Sales() {
                             <h2>Sales Management</h2>
                             <p className="text-gray-600 text-sm">Track all medicine sales and revenue</p>
                         </div>
-                        <button className="add-sale-btn" onClick={() => navigate("/dashboard/sales/sale-invoice")} ><i className="bi bi-plus-circle"></i>Add Sale</button>
+                        <button className="add-sale-btn" onClick={() => navigate("/dashboard/sales/sale-invoice")} ><i className="bi bi-plus-circle"></i><span>Add Sale</span></button>
                     </div>
 
                     <div className="sales-stats">
@@ -210,11 +213,11 @@ export default function Sales() {
                         <table className="sales-table">
                             <thead>
                                 <tr>
-                                    <th>Bill Number</th>
-                                    <th>Date</th>
-                                    <th>Customer</th>
-                                    <th>Total Amount</th>
-                                    <th>Net Amount</th>
+                                    <th className="sale-bill-column">Bill Number</th>
+                                    <th className="sale-date-column">Date</th>
+                                    <th className="sale-customer-column">Customer</th>
+                                    <th className="sale-total-column">Total Amount</th>
+                                    <th className="sale-net-column">Net Amount</th>
                                     <th className="action-header">Action</th>
                                 </tr>
                             </thead>
@@ -239,7 +242,7 @@ export default function Sales() {
 
                                         return (
                                             <tr key={sale.saleId}>
-                                                <td>
+                                                <td className="sale-bill-column">
                                                     <button
                                                         type="button"
                                                         className="bill-number-link"
@@ -248,10 +251,10 @@ export default function Sales() {
                                                         {sale.saleId}
                                                     </button>
                                                 </td>
-                                                <td>{sale.date}</td>
-                                                <td>{sale.customerName}</td>
-                                                <td>₹{Number(sale.totalAmount || sale.total || 0).toFixed(2)}</td>
-                                                <td>₹{Number(sale.netAmount || sale.grandTotal || sale.totalAmount || 0).toFixed(2)}</td>
+                                                <td className="sale-date-column">{sale.date}</td>
+                                                <td className="sale-customer-column">{sale.customerName}</td>
+                                                <td className="sale-total-column">₹{Number(sale.totalAmount || sale.total || 0).toFixed(2)}</td>
+                                                <td className="sale-net-column">₹{Number(sale.netAmount || sale.grandTotal || sale.totalAmount || 0).toFixed(2)}</td>
                                                 <td className="action-cell">
                                                     <div className="action-buttons-group">
                                                         {hasReturn ? (

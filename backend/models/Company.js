@@ -9,7 +9,8 @@ const companySchema = new mongoose.Schema(
     email: { type: String, default: "" },
     address: { type: String, default: "" },
     gstin: { type: String, default: "" },
-    gst: { type: String, default: "" }
+    gst: { type: String, default: "" },
+    accountType: { type: String, default: "" }
   },
   { timestamps: true }
 );

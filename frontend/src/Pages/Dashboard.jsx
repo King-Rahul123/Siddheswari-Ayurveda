@@ -132,7 +132,7 @@ export default function Dashboard() {
       title: "Total Customers",
       value: analyticsStats?.customers ?? customerCount,
       icon: "bi-people-fill",
-      route: "/dashboard/customer",
+      route: "/dashboard/ledger",
     },
     {
       title: "Appointments",
@@ -247,8 +247,8 @@ export default function Dashboard() {
                     <tr>
                       <th className="text-center">Patient Name</th>
                       <th className="text-center">Date</th>
-                      <th className="text-center">Problem</th>
-                      <th className="text-center">Doctor</th>
+                      <th className="appointment-problem text-center">Problem</th>
+                      <th className="appointment-doctor text-center">Doctor</th>
                     </tr>
                   </thead>
 
@@ -258,8 +258,8 @@ export default function Dashboard() {
                         <tr key={index} className="text-center">
                           <td>{appointment.patientName}</td>
                           <td>{appointment.appointmentDate}</td>
-                          <td>{appointment.notes}</td>
-                          <td>{appointment.doctor}</td>
+                          <td className="appointment-problem">{appointment.notes}</td>
+                          <td className="appointment-doctor">{appointment.doctor}</td>
                         </tr>
                       ))
                     ) : (
@@ -276,55 +276,70 @@ export default function Dashboard() {
             </div>
 
             {/* Quick Actions */}
-            <div className="card">
-              <div className="card-title">
-                  <div>
-                      <h5>Quick Actions</h5>
-                      <small>Frequently used actions</small>
-                  </div>
+            <div className="card p-3! md:p-4! rounded-xl">
 
-                  <i className="bi bi-lightning-charge-fill"></i>
+              {/* Header */}
+              <div className="flex justify-between items-center mb-3 md:mb-4">
+                <div>
+                  <h5 className="text-sm! md:text-lg! font-bold mb-0! text-green-800">
+                    Quick Actions
+                  </h5>
+                  <small className="text-[10px] md:text-xs text-gray-500">
+                    Frequently used actions
+                  </small>
+                </div>
+
+                <i className="bi bi-lightning-charge-fill text-green-700 text-lg md:text-2xl"></i>
               </div>
 
-              <div className="shortcut-grid">
-                  {shortcuts.filter((item) => {
+              {/* Actions Grid */}
+              <div className="grid grid-cols-2 md:grid-cols-1 gap-2">
+
+                {shortcuts
+                  .filter((item) => {
                     const role = loggedInUser?.role?.toLowerCase();
-                    // Admin should NOT see Take Appointment
+
                     if (role === "admin") {
                       return item.title !== "Take Appointment";
                     }
 
-                    // Staff should NOT see Add Staff or Add Doctor
                     if (role === "staff") {
-                      return item.title !== "Add Staff" && item.title !== "Add Doctor" && item.title !== "Add Remadies";
+                      return (
+                        item.title !== "Add Staff" &&
+                        item.title !== "Add Doctor" &&
+                        item.title !== "Add Remedies"
+                      );
                     }
 
                     return false;
                   })
                   .map((item, index) => (
+                    <button
+                      key={index}
+                      type="button"
+                      onClick={item.action}
+                      className="shortcut-card flex! flex-row! items-center! gap-2! md:gap-4! p-2! md:px-4! md:py-2! rounded-xl! min-w-0! w-full! text-left! shadow-sm! hover:shadow-md! active:scale-[0.98] transition-all duration-200"
+                    >
+
+                      {/* Icon */}
                       <div
-                          key={index}
-                          className="shortcut-card"
-                          onClick={item.action}
+                        className="shortcut-icon-box h-9! w-9! min-w-9! md:h-10! md:w-10! md:min-w-10! rounded-lg! text-sm! shrink-0"
+                        style={{ backgroundColor: item.color }}
                       >
-                          {/* Icon */}
-                          <div
-                              className="shortcut-icon-box"
-                              style={{ backgroundColor: item.color }}
-                          >
-                              <i className={`bi ${item.icon}`}></i>
-                          </div>
-
-                          {/* Title */}
-                          <div className="shortcut-content">
-                              <span className="shortcut-title">
-                                  {item.title}
-                              </span>
-                          </div>
-
-                          {/* Arrow */}
-                          <i className="bi bi-arrow-right shortcut-arrow"></i>
+                        <i className={`bi ${item.icon}`}></i>
                       </div>
+
+                      {/* Title */}
+                      <div className="shortcut-content min-w-0!">
+                        <span className="shortcut-title text-[11px]! md:text-sm! font-semibold! leading-tight! whitespace-normal! wrap-break-word!">
+                          {item.title}
+                        </span>
+                      </div>
+
+                      {/* Arrow */}
+                      <i className="bi bi-arrow-right shortcut-arrow hidden! md:block! text-lg! shrink-0"></i>
+
+                    </button>
                   ))}
               </div>
             </div>

@@ -101,8 +101,7 @@ export default function Appointment() {
                             </p>
                         </div>
 
-
-                        <div className="flex gap-3">
+                        <div className="appointment-header-actions grid grid-cols-2 gap-3">
                             {selectedDate && (
                                 <button
                                     type="button"
@@ -249,20 +248,20 @@ export default function Appointment() {
                                 <table className="dashboard-table">
                                     <thead>
                                         <tr>
-                                            <th className="text-center">Sl.</th>
-                                            <th className="text-center">Appointment ID</th>
-                                            <th className="text-center">Date</th>
-                                            <th className="text-center">Customer</th>
-                                            <th className="text-center">Doctor</th>
-                                            <th className="text-center">Status</th>
-                                            <th className="text-center">Action</th>
+                                            <th className="appointment-sl text-center">Sl.</th>
+                                            <th className="appointment-id text-center">Appointment ID</th>
+                                            <th className="appointment-date text-center">Date</th>
+                                            <th className="appointment-customer text-center">Customer</th>
+                                            <th className="appointment-doctor text-center">Doctor</th>
+                                            <th className="appointment-status text-center">Status</th>
+                                            <th className="appointment-action text-center">Action</th>
                                         </tr>
                                     </thead>
 
                                     <tbody>
                                         {loading ? (
                                             <tr>
-                                                <td colSpan="8" className="text-center py-5">
+                                                <td colSpan="7" className="text-center py-5">
                                                     <div className="flex justify-center items-center gap-2">
                                                         <div
                                                             className="spinner-border spinner-border-sm text-success"
@@ -275,25 +274,25 @@ export default function Appointment() {
                                         ) : filteredPatients.length > 0 ? (
                                             filteredPatients.map((appointment, index) => (
                                                 <tr key={appointment.patientCode}>
-                                                    <td className="text-center">
+                                                    <td className="appointment-sl text-center">
                                                         {index + 1}
                                                     </td>
                                                     
-                                                    <td>{appointment.patientCode}</td>
+                                                    <td className="appointment-id">{appointment.patientCode}</td>
 
-                                                    <td>{appointment.appointmentDate}</td>
+                                                    <td className="appointment-date">{appointment.appointmentDate}</td>
 
-                                                    <td>{appointment.patientName}</td>
+                                                    <td className="appointment-customer">{appointment.patientName}</td>
 
-                                                    <td>{appointment.doctor}</td>
+                                                    <td className="appointment-doctor">{appointment.doctor}</td>
 
-                                                    <td className="text-center">
+                                                    <td className="appointment-status text-center">
                                                         <span className={`status-badge ${(appointment.status || "Pending").toLowerCase()}`}>
                                                             {appointment.status || "Pending"}
                                                         </span>
                                                     </td>
 
-                                                    <td className="text-center">
+                                                    <td className="appointment-action text-center">
                                                         <div className="action-group">
                                                             <button
                                                                 className="action-btn view"
@@ -322,7 +321,7 @@ export default function Appointment() {
                                             ))
                                         ) : (
                                             <tr>
-                                                <td colSpan="8" className="empty-state">
+                                                <td colSpan="7" className="empty-state">
                                                     <i className="bi bi-calendar-x"></i>
                                                     <h5>No appointments found</h5>
                                                     <p>

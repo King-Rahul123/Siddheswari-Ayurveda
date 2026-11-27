@@ -12,7 +12,8 @@ const customerSchema = new mongoose.Schema(
     state: { type: String, default: "" },
     pincode: { type: String, default: "" },
     gender: { type: String, default: "" },
-    age: { type: String, default: "" }
+    age: { type: String, default: "" },
+    accountType: { type: String, default: "" }
   },
   { timestamps: true }
 );

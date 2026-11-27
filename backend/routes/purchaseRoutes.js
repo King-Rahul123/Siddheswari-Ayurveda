@@ -4,8 +4,29 @@ const router = express.Router();
 const Purchase = require("../models/Purchase");
 const Product = require("../models/Product");
 const Stock = require("../models/Stock");
-const { getNextSequence } = require("../models/Counter");
+const { Counter, getNextSequence } = require("../models/Counter");
 const authMiddleware = require("../middleware/authMiddleware");
+
+const stockReceiveInvoiceSequence = "stockReceiveInvoice";
+const legacyStockReceiveInvoiceSequence = "stockReceiveInvoiceFrom001";
+
+const getStockReceiveInvoiceSequence = async () => {
+  const counters = await Counter.find({
+    name: { $in: [stockReceiveInvoiceSequence, legacyStockReceiveInvoiceSequence] }
+  }).select("lastId").lean();
+
+  return counters.reduce((highestId, counter) => Math.max(highestId, counter.lastId || 0), 0);
+};
+
+const getNextStockReceiveInvoiceSequence = async () => {
+  const currentId = await getStockReceiveInvoiceSequence();
+  await Counter.updateOne(
+    { name: stockReceiveInvoiceSequence },
+    { $max: { lastId: currentId } },
+    { upsert: true }
+  );
+  return getNextSequence(stockReceiveInvoiceSequence);
+};
 
 router.use(authMiddleware);
 
@@ -22,11 +43,292 @@ router.get("/next-id", async (req, res) => {
   }
 });
 
+router.get("/next-stock-receive-invoice", async (req, res) => {
+  try {
+    const nextId = await getNextStockReceiveInvoiceSequence();
+    const invoiceNo = `SR-${nextId.toString().padStart(3, "0")}`;
+    res.json({ invoiceNo });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.get("/current-stock-receive-invoice", async (req, res) => {
+  try {
+    const nextId = (await getStockReceiveInvoiceSequence()) + 1;
+    const invoiceNo = `SR-${nextId.toString().padStart(3, "0")}`;
+    res.json({ invoiceNo });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 // Get all Purchases
 router.get("/", async (req, res) => {
   try {
     const purchases = await Purchase.find().sort({ createdAt: -1 });
     res.json(purchases);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.post("/company-payment", async (req, res) => {
+  const purchaseIds = Array.isArray(req.body.purchaseIds)
+    ? req.body.purchaseIds.map((id) => String(id || "").trim()).filter(Boolean)
+    : [];
+  const companyCode = String(req.body.companyCode || "").trim();
+  const companyName = String(req.body.companyName || "").trim();
+  const paymentAmount = Number(req.body.amount);
+  const method = String(req.body.paymentMethod || "NEFT");
+  const applyAdvance = req.body.applyAdvance === true;
+
+  if (!purchaseIds.length || new Set(purchaseIds).size !== purchaseIds.length) {
+    return res.status(400).json({ message: "Select one or more valid purchase bills" });
+  }
+  if (!companyCode && !companyName) {
+    return res.status(400).json({ message: "Company is required to record a payment" });
+  }
+  if (!Number.isFinite(paymentAmount) || paymentAmount <= 0) {
+    return res.status(400).json({ message: "Valid payment amount is required" });
+  }
+  if (!["NEFT", "Cheque"].includes(method)) {
+    return res.status(400).json({ message: "Payment method must be NEFT or Cheque" });
+  }
+
+  const chequeNumber = String(req.body.chequeNumber || "").trim();
+  const chequeDate = String(req.body.chequeDate || "").trim();
+  if (method === "Cheque") {
+    const parsedDate = new Date(`${chequeDate}T00:00:00.000Z`);
+    if (!chequeNumber) {
+      return res.status(400).json({ message: "Cheque number is required" });
+    }
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(chequeDate) ||
+      Number.isNaN(parsedDate.getTime()) ||
+      parsedDate.toISOString().slice(0, 10) !== chequeDate
+    ) {
+      return res.status(400).json({ message: "A valid cheque date is required" });
+    }
+  }
+
+  const companyFilters = [];
+  if (companyCode) companyFilters.push({ companyCode });
+  if (companyName) {
+    const escapedName = companyName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const companyNamePattern = new RegExp(`^${escapedName}$`, "i");
+    companyFilters.push({
+      $or: [{ companyName: companyNamePattern }, { supplier: companyNamePattern }]
+    });
+  }
+  const companyFilter = companyFilters.length === 1
+    ? companyFilters[0]
+    : { $or: companyFilters };
+
+  let savedPurchaseCount = 0;
+  try {
+    const purchases = (await Purchase.find(companyFilter))
+      .filter((purchase) => !/^SR-/i.test(String(purchase.invoiceNo || "").trim()));
+    const purchasesById = new Map();
+    purchases.forEach((purchase) => {
+      purchasesById.set(String(purchase._id), purchase);
+      purchasesById.set(String(purchase.purchaseId), purchase);
+    });
+
+    const selectedPurchases = purchaseIds.map((id) => purchasesById.get(id));
+    if (selectedPurchases.some((purchase) => !purchase)) {
+      throw Object.assign(new Error("One or more selected purchase bills are unavailable"), {
+        statusCode: 400
+      });
+    }
+
+    const getTotal = (purchase) =>
+      Number(purchase.netAmount || purchase.grandTotal || purchase.totalAmount || 0);
+    const getPaid = (purchase) => Number(purchase.paidAmount || 0);
+    const getDue = (purchase) => Math.max(0, getTotal(purchase) - getPaid(purchase));
+    const note = String(req.body.note || "").trim();
+    const paymentDetails = {
+      method,
+      chequeNumber: method === "Cheque" ? chequeNumber : "",
+      chequeDate: method === "Cheque" ? chequeDate : "",
+      note
+    };
+    const changedPurchases = new Set();
+    const existingAdvance = purchases.reduce(
+      (total, purchase) =>
+        total + Math.max(
+          0,
+          Number(purchase.advanceBalance || 0) -
+            Number(purchase.advanceAppliedAmount || 0)
+        ),
+      0
+    );
+    let amountRemaining = paymentAmount;
+    let amountRecorded = 0;
+
+    for (const purchase of selectedPurchases) {
+      if (amountRemaining <= 0) break;
+
+      const appliedAmount = Math.min(amountRemaining, getDue(purchase));
+      if (appliedAmount > 0) {
+        purchase.paidAmount = getPaid(purchase) + appliedAmount;
+        purchase.paymentMethod = method;
+        if (!Array.isArray(purchase.payments)) purchase.payments = [];
+        purchase.payments.push({
+          amount: appliedAmount,
+          advanceAmount: 0,
+          ...paymentDetails
+        });
+        changedPurchases.add(purchase);
+        amountRemaining -= appliedAmount;
+        amountRecorded += appliedAmount;
+      }
+    }
+
+    const advanceCreated = amountRemaining;
+    if (advanceCreated > 0) {
+      const advanceSource = selectedPurchases[0];
+      advanceSource.advanceBalance =
+        Number(advanceSource.advanceBalance || 0) + advanceCreated;
+      advanceSource.paymentMethod = method;
+      if (!Array.isArray(advanceSource.payments)) advanceSource.payments = [];
+      advanceSource.payments.push({
+        amount: advanceCreated,
+        advanceAmount: advanceCreated,
+        ...paymentDetails
+      });
+      changedPurchases.add(advanceSource);
+      amountRecorded += advanceCreated;
+    }
+
+    let advanceApplied = 0;
+    const remainingSelectedDue = selectedPurchases.reduce(
+      (total, purchase) => total + getDue(purchase),
+      0
+    );
+
+    if (applyAdvance && advanceCreated === 0 && remainingSelectedDue > 0) {
+      let advanceToApply = Math.min(existingAdvance, remainingSelectedDue);
+
+      for (const target of selectedPurchases) {
+        if (advanceToApply <= 0) break;
+        const appliedAmount = Math.min(advanceToApply, getDue(target));
+        if (appliedAmount > 0) {
+          target.paidAmount = getPaid(target) + appliedAmount;
+          target.advanceAppliedAmount =
+            Number(target.advanceAppliedAmount || 0) + appliedAmount;
+          target.paymentMethod = "Advance";
+          if (!Array.isArray(target.payments)) target.payments = [];
+          target.payments.push({
+            amount: appliedAmount,
+            advanceAmount: 0,
+            method: "Advance",
+            note: "Adjusted available company advance"
+          });
+          changedPurchases.add(target);
+          advanceApplied += appliedAmount;
+          advanceToApply -= appliedAmount;
+        }
+      }
+    }
+
+    for (const purchase of changedPurchases) {
+      await purchase.save();
+      savedPurchaseCount += 1;
+    }
+
+    const responseData = {
+      success: true,
+      amountRecorded,
+      advanceCreated,
+      advanceApplied,
+      remainingAdvance: purchases.reduce(
+        (total, purchase) =>
+          total + Math.max(
+            0,
+            Number(purchase.advanceBalance || 0) -
+              Number(purchase.advanceAppliedAmount || 0)
+          ),
+        0
+      ),
+      remainingDue: selectedPurchases.reduce(
+        (total, purchase) => total + getDue(purchase),
+        0
+      )
+    };
+
+    res.json(responseData);
+  } catch (error) {
+    const message = savedPurchaseCount > 0
+      ? `Payment update failed after saving ${savedPurchaseCount} purchase bill(s). Refresh and verify balances before retrying. ${error.message}`
+      : error.message;
+    res.status(error.statusCode || 500).json({ message });
+  }
+});
+
+router.patch("/:purchaseId/payment", async (req, res) => {
+  try {
+    const { purchaseId } = req.params;
+    const { amount, paymentMethod, transactionId, chequeNumber, chequeDate, note } = req.body;
+    const paymentAmount = Number(amount);
+
+    if (!Number.isFinite(paymentAmount) || paymentAmount <= 0) {
+      return res.status(400).json({ message: "Valid payment amount is required" });
+    }
+
+    const purchaseConditions = [{ purchaseId }];
+    if (mongoose.Types.ObjectId.isValid(purchaseId)) {
+      purchaseConditions.push({ _id: purchaseId });
+    }
+
+    const purchase = await Purchase.findOne({ $or: purchaseConditions });
+    if (!purchase) {
+      return res.status(404).json({ message: "Purchase invoice not found" });
+    }
+
+    const method = paymentMethod || "NEFT";
+    if (!["NEFT", "Cheque"].includes(method)) {
+      return res.status(400).json({ message: "Payment method must be NEFT or Cheque" });
+    }
+    if (method === "Cheque") {
+      const dateValue = String(chequeDate || "").trim();
+      const parsedDate = new Date(`${dateValue}T00:00:00.000Z`);
+      if (!String(chequeNumber || "").trim()) {
+        return res.status(400).json({ message: "Cheque number is required" });
+      }
+      if (
+        !/^\d{4}-\d{2}-\d{2}$/.test(dateValue) ||
+        Number.isNaN(parsedDate.getTime()) ||
+        parsedDate.toISOString().slice(0, 10) !== dateValue
+      ) {
+        return res.status(400).json({ message: "A valid cheque date is required" });
+      }
+    }
+
+    const total = Number(purchase.netAmount || purchase.grandTotal || purchase.totalAmount || 0);
+    const paid = Number(purchase.paidAmount || 0);
+    const due = Math.max(0, total - paid);
+    const appliedAmount = Math.min(paymentAmount, due);
+    const advanceAmount = paymentAmount - appliedAmount;
+
+    purchase.paidAmount = paid + appliedAmount;
+    purchase.advanceBalance = Number(purchase.advanceBalance || 0) + advanceAmount;
+    purchase.paymentMethod = method;
+    if (!Array.isArray(purchase.payments)) {
+      purchase.payments = [];
+    }
+    purchase.payments.push({
+      amount: paymentAmount,
+      advanceAmount,
+      method,
+      transactionId: method === "NEFT" ? String(transactionId || "").trim() : "",
+      chequeNumber: method === "Cheque" ? String(chequeNumber).trim() : "",
+      chequeDate: method === "Cheque" ? String(chequeDate).trim() : "",
+      note: String(note || "").trim()
+    });
+
+    await purchase.save();
+    res.json({ success: true, message: "Payment updated successfully", bill: purchase });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -50,6 +352,7 @@ router.post("/", async (req, res) => {
     const purchase = new Purchase({
       ...purchaseData,
       purchaseId,
+      invoiceNo: String(purchaseData?.invoiceNo || "").trim().toUpperCase(),
       supplier: supplierName,
       companyName: supplierName,
       date: invDate,
@@ -234,6 +537,11 @@ router.put("/:id", async (req, res) => {
     const newGstAmount = purchaseData?.gstAmount ?? 0;
     const newGrandTotal = purchaseData?.grandTotal ?? purchaseData?.netAmount ?? (newSubTotal + newGstAmount);
     const newNetAmount = purchaseData?.netAmount ?? newGrandTotal;
+    if (newNetAmount < Number(existingPurchase.paidAmount || 0)) {
+      return res.status(400).json({
+        message: "Purchase total cannot be lower than the amount already paid."
+      });
+    }
     const newTotalQty = (items || []).reduce((sum, it) => sum + Number(it.qty || 0) + Number(it.free || 0), 0);
     const newTotalItems = (items || []).length;
 
@@ -242,6 +550,9 @@ router.put("/:id", async (req, res) => {
 
     existingPurchase.supplier = supplierName;
     existingPurchase.companyName = supplierName;
+    if (purchaseData?.invoiceNo !== undefined) {
+      existingPurchase.invoiceNo = String(purchaseData.invoiceNo || "").trim().toUpperCase();
+    }
     existingPurchase.date = invDate;
     existingPurchase.invoiceDate = invDate;
     if (purchaseData?.customerName) existingPurchase.customerName = purchaseData.customerName;

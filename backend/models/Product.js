@@ -7,7 +7,7 @@ const productSchema = new mongoose.Schema(
     batch: { type: [String], default: [] },
     expiry: { type: String, default: null },
     mrp: { type: [Number], default: [] },
-    rate: { type: Number, default: 0 },
+    rate: { type: [Number], default: [0] },
     stock: { type: Number, default: 0 },
     hsnCode: { type: String, default: "" },
     hsn: { type: String, default: "" },

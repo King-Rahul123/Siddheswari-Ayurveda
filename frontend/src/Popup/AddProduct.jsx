@@ -10,8 +10,6 @@ export default function AddProduct({
     productNameRef,
     itemCodeRef,
     hsnRef,
-    mrpRef,
-    rateRef,
     gstRef,
     unitRef,
     minStockRef,
@@ -97,34 +95,6 @@ export default function AddProduct({
 									name="hsn"
 									placeholder="HSN code"
 									value={newProduct.hsn || ""}
-									onChange={onChange}
-									onKeyDown={(event) => onFieldKeyDown(event, mrpRef)}
-								/>
-							</div>
-
-							<div className="form-group">
-								<label>MRP (₹)</label>
-								<input
-									ref={mrpRef}
-									name="mrp"
-									type="number"
-									step="any"
-									placeholder="Enter MRP"
-									value={newProduct.mrp || ""}
-									onChange={onChange}
-									onKeyDown={(event) => onFieldKeyDown(event, rateRef)}
-								/>
-							</div>
-
-							<div className="form-group">
-								<label>Rate (₹)</label>
-								<input
-									ref={rateRef}
-									name="rate"
-									type="number"
-									step="any"
-									placeholder="Enter Rate"
-									value={newProduct.rate || ""}
 									onChange={onChange}
 									onKeyDown={(event) => onFieldKeyDown(event, gstRef)}
 								/>
