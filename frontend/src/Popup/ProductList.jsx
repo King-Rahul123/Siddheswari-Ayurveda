@@ -4,6 +4,51 @@ import { subscribeStock } from "../services/stockService";
 import "../CSS/PopupList.css";
 import EditProduct from "./EditProduct";
 
+const parseExpiryDate = (value) => {
+    if (!value || value === "-" || value === "—") return null;
+    if (value instanceof Date) {
+        return Number.isNaN(value.getTime()) ? null : new Date(value.getTime());
+    }
+
+    const text = String(value).trim();
+    const monthYear = text.match(/^(\d{1,2})[/-](\d{2}|\d{4})$/);
+    if (monthYear) {
+        const month = Number(monthYear[1]);
+        let year = Number(monthYear[2]);
+        if (month < 1 || month > 12) return null;
+        if (year < 100) year += 2000;
+        return new Date(year, month, 0);
+    }
+
+    const yearMonth = text.match(/^(\d{4})[/-](\d{1,2})$/);
+    if (yearMonth) {
+        const month = Number(yearMonth[2]);
+        if (month < 1 || month > 12) return null;
+        return new Date(Number(yearMonth[1]), month, 0);
+    }
+
+    const dayMonthYear = text.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+    if (dayMonthYear) {
+        return new Date(Number(dayMonthYear[3]), Number(dayMonthYear[2]) - 1, Number(dayMonthYear[1]));
+    }
+
+    const yearMonthDay = text.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/);
+    if (yearMonthDay) {
+        return new Date(Number(yearMonthDay[1]), Number(yearMonthDay[2]) - 1, Number(yearMonthDay[3]));
+    }
+
+    const parsedDate = new Date(text);
+    return Number.isNaN(parsedDate.getTime()) ? null : parsedDate;
+};
+
+const hasExpiredStock = (item, today) => {
+    if (Number(item.stock) <= 0) return false;
+    const expiryDate = parseExpiryDate(item.expiry);
+    if (!expiryDate) return false;
+    expiryDate.setHours(0, 0, 0, 0);
+    return expiryDate <= today;
+};
+
 export default function ProductList({
     show,
     onClose,
@@ -161,9 +206,15 @@ export default function ProductList({
             : "-";
     }
 
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
     const filteredItems = listToDisplay.filter((item) => {
         const hasBatch = item.batch !== "-";
         if (onlyEmptyBatch ? hasBatch : !hasBatch) return false;
+
+        const stockCount = Number(item.stock);
+        if (hasBatch && (!Number.isFinite(stockCount) || stockCount <= 0)) return false;
 
         const text = search.toLowerCase();
         const nameMatch = String(item.productName || "").toLowerCase().includes(text);
@@ -271,14 +322,18 @@ export default function ProductList({
 ]);
 
     useEffect(() => {
+        if (!show || editOpen) return;
+
         const row = rowRefs.current[selectedIndex];
+
         if (row) {
             row.scrollIntoView({
                 block: "nearest",
-                behavior: "smooth",
+                inline: "nearest",
+                behavior: "instant",
             });
         }
-    }, [selectedIndex, filteredItems]);
+    }, [selectedIndex, search, show, editOpen]);
 
     const handleKeyDown = (e) => {
         if (e.key === "Escape") {
@@ -384,9 +439,10 @@ export default function ProductList({
                                             ref={(el) => (rowRefs.current[index] = el)}
                                             key={item.stockId || item._id || item.itemCode || index}
                                             className={
-                                                index === selectedIndex
-                                                    ? "table-primary"
-                                                    : ""
+                                                [
+                                                    index === selectedIndex ? "table-primary" : "",
+                                                    hasExpiredStock(item, today) ? "expired-stock-row" : "",
+                                                ].filter(Boolean).join(" ")
                                             }
                                             onClick={() => {
                                                 setSelectedIndex(index);

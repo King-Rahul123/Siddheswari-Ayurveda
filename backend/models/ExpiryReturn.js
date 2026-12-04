@@ -3,8 +3,12 @@ const mongoose = require("mongoose");
 const expiryReturnSchema = new mongoose.Schema(
   {
     returnId: { type: String, unique: true },
+    invoiceNumber: { type: String, default: "" },
+    companyName: { type: String, default: "" },
+    returnDate: { type: String, default: "" },
     stockId: { type: String, default: "" },
     itemCode: { type: String, default: "" },
+    hsn: { type: String, default: "" },
     productName: { type: String, required: true },
     batch: { type: String, default: "—" },
     expiryDate: { type: String, default: "" },

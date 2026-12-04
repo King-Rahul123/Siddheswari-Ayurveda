@@ -50,6 +50,7 @@ router.get("/expiry", async (req, res) => {
         stockId: obj.stockId || obj.returnId || obj._id,
         returnId: obj.returnId || "",
         itemCode: obj.itemCode || "",
+        hsn: obj.hsn || "",
         productName: obj.productName || "Unknown Product",
         batch: obj.batch || "—",
         expiryDate: obj.expiryDate || "",
@@ -58,6 +59,9 @@ router.get("/expiry", async (req, res) => {
         qty: Number(obj.qty || 0),
         actionStatus: obj.actionStatus || "Returned",
         actionDate: obj.actionDate || obj.createdAt,
+        invoiceNumber: obj.invoiceNumber || "",
+        companyName: obj.companyName || "",
+        returnDate: obj.returnDate || "",
         isExpiryReturn: true
       });
     });

@@ -8,6 +8,7 @@ export default function SBillPreview({
     onClose,
     onEdit,
     isBillReturned,
+    isStockIssue = false,
 }) {
     const modalRef = useRef(null);
 
@@ -75,15 +76,19 @@ export default function SBillPreview({
                         </div>
                         <div>
                             <h4 className="flex items-center gap-2 text-emerald-900 font-bold text-lg m-0">
-                                Sale Invoice Preview
+                                {isStockIssue ? "Stock & Excess Bill Preview" : "Sale Invoice Preview"}
                             </h4>
                             <div className="flex items-center gap-2 mt-1">
                                 <span className="text-xs text-gray-500 font-medium">
                                     Bill No: <strong className="text-emerald-800 font-mono font-bold text-sm">{sale.saleId || "N/A"}</strong>
                                 </span>
-                                <span className={`status-pill status-${displayStatus.toLowerCase()}`}>
-                                    {displayStatus}
-                                </span>
+                                {isStockIssue ? (
+                                    <span className="status-pill">Stock Issue</span>
+                                ) : (
+                                    <span className={`status-pill status-${displayStatus.toLowerCase()}`}>
+                                        {displayStatus}
+                                    </span>
+                                )}
                             </div>
                         </div>
                     </div>
@@ -111,29 +116,46 @@ export default function SBillPreview({
                                 {sale.date || (sale.createdAt ? new Date(sale.createdAt).toISOString().split("T")[0] : "-")}
                             </strong>
                         </div>
-                        <div>
-                            <span className="text-gray-500 text-xs block font-medium">Customer</span>
-                            <strong className="text-gray-800 font-semibold mt-1 block">
-                                {sale.customerName || "Walk-in Customer"}
-                            </strong>
-                            {sale.customerPhone && (
-                                <span className="text-gray-500 text-xs mt-0.5 gap-1 flex items-center">
-                                    <i className="bi bi-telephone text-emerald-600 mr-1"></i>
-                                    {sale.customerPhone}
-                                </span>
-                            )}
-                        </div>
-                        <div>
-                            <span className="text-gray-500 text-xs block font-medium">Payment Mode</span>
-                            <strong className="text-gray-800 font-semibold mt-1 block">
-                                {sale.paymentMethod || "Cash"}
-                            </strong>
-                            <span className="text-gray-500 text-xs block mt-0.5">
-                                {isReturned
-                                    ? "Payment Status: Returned"
-                                    : `Amount Paid: ₹${Number(sale.paidAmount || 0).toFixed(2)}`}
-                            </span>
-                        </div>
+                        {isStockIssue ? (
+                            <>
+                                <div>
+                                    <span className="text-gray-500 text-xs block font-medium">Stock Account</span>
+                                    <strong className="text-gray-800 font-semibold mt-1 block">
+                                        {sale.customerName || sale.customer || "Short & Excess"}
+                                    </strong>
+                                </div>
+                                <div>
+                                    <span className="text-gray-500 text-xs block font-medium">Movement</span>
+                                    <strong className="text-gray-800 font-semibold mt-1 block">Stock Issue</strong>
+                                </div>
+                            </>
+                        ) : (
+                            <>
+                                <div>
+                                    <span className="text-gray-500 text-xs block font-medium">Customer</span>
+                                    <strong className="text-gray-800 font-semibold mt-1 block">
+                                        {sale.customerName || "Walk-in Customer"}
+                                    </strong>
+                                    {sale.customerPhone && (
+                                        <span className="text-gray-500 text-xs mt-0.5 gap-1 flex items-center">
+                                            <i className="bi bi-telephone text-emerald-600 mr-1"></i>
+                                            {sale.customerPhone}
+                                        </span>
+                                    )}
+                                </div>
+                                <div>
+                                    <span className="text-gray-500 text-xs block font-medium">Payment Mode</span>
+                                    <strong className="text-gray-800 font-semibold mt-1 block">
+                                        {sale.paymentMethod || "Cash"}
+                                    </strong>
+                                    <span className="text-gray-500 text-xs block mt-0.5">
+                                        {isReturned
+                                            ? "Payment Status: Returned"
+                                            : `Amount Paid: ₹${Number(sale.paidAmount || 0).toFixed(2)}`}
+                                    </span>
+                                </div>
+                            </>
+                        )}
                     </div>
 
                     <div className="preview-table-container mb-2">
@@ -141,21 +163,35 @@ export default function SBillPreview({
                             <thead>
                                 <tr>
                                     <th className="text-center" style={{ width: "4%" }}>#</th>
-                                    <th className="text-left" style={{ width: "26%" }}>Product Name</th>
-                                    <th className="text-center" style={{ width: "10%" }}>HSN</th>
-                                    <th className="text-center" style={{ width: "10%" }}>Batch</th>
-                                    <th className="text-center" style={{ width: "9%" }}>Expiry</th>
-                                    <th className="text-center" style={{ width: "7%" }}>Qty</th>
-                                    <th className="text-right" style={{ width: "10%" }}>MRP (₹)</th>
-                                    <th className="text-right" style={{ width: "8%" }}>Disc %</th>
-                                    <th className="text-center" style={{ width: "7%" }}>GST %</th>
-                                    <th className="text-right" style={{ width: "11%" }}>Amount (₹)</th>
+                                    {isStockIssue ? (
+                                        <>
+                                            <th className="text-center" style={{ width: "10%" }}>Item Code</th>
+                                            <th className="text-left" style={{ width: "30%" }}>Product Name</th>
+                                            <th className="text-center" style={{ width: "12%" }}>Batch</th>
+                                            <th className="text-center" style={{ width: "11%" }}>Expiry</th>
+                                            <th className="text-center" style={{ width: "8%" }}>Qty</th>
+                                            <th className="text-right" style={{ width: "12%" }}>Rate (₹)</th>
+                                            <th className="text-right" style={{ width: "13%" }}>Stock Value (₹)</th>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <th className="text-left" style={{ width: "26%" }}>Product Name</th>
+                                            <th className="text-center" style={{ width: "10%" }}>HSN</th>
+                                            <th className="text-center" style={{ width: "10%" }}>Batch</th>
+                                            <th className="text-center" style={{ width: "9%" }}>Expiry</th>
+                                            <th className="text-center" style={{ width: "7%" }}>Qty</th>
+                                            <th className="text-right" style={{ width: "10%" }}>MRP (₹)</th>
+                                            <th className="text-right" style={{ width: "8%" }}>Disc %</th>
+                                            <th className="text-center" style={{ width: "7%" }}>GST %</th>
+                                            <th className="text-right" style={{ width: "11%" }}>Amount (₹)</th>
+                                        </>
+                                    )}
                                 </tr>
                             </thead>
                             <tbody>
                                 {!sale.items || sale.items.length === 0 ? (
                                     <tr>
-                                        <td colSpan={10} className="text-center py-8 text-gray-500">
+                                        <td colSpan={isStockIssue ? 8 : 10} className="text-center py-8 text-gray-500">
                                             <div className="flex flex-col items-center justify-center gap-2">
                                                 <i className="bi bi-inbox text-3xl text-gray-400"></i>
                                                 <span className="font-medium text-sm">No items recorded in this bill.</span>
@@ -169,6 +205,21 @@ export default function SBillPreview({
                                         const amount = item.amount !== undefined && item.amount !== null
                                             ? Number(item.amount)
                                             : qty * mrp;
+
+                                        if (isStockIssue) {
+                                            return (
+                                                <tr key={idx}>
+                                                    <td className="text-center text-slate-500 font-mono font-medium">{idx + 1}</td>
+                                                    <td className="text-center font-mono text-slate-700">{item.itemCode || item.productId || "-"}</td>
+                                                    <td className="text-left font-semibold text-slate-800">{item.productName || item.product || "-"}</td>
+                                                    <td className="text-center font-mono text-slate-700">{item.batch || "-"}</td>
+                                                    <td className="text-center font-mono text-slate-700">{item.expiry || "-"}</td>
+                                                    <td className="text-center font-bold text-slate-800">{qty}</td>
+                                                    <td className="text-right text-slate-700 font-mono whitespace-nowrap">₹{mrp.toFixed(2)}</td>
+                                                    <td className="text-right font-bold text-slate-900 font-mono whitespace-nowrap">₹{amount.toFixed(2)}</td>
+                                                </tr>
+                                            );
+                                        }
 
                                         return (
                                             <tr key={idx}>
@@ -197,7 +248,7 @@ export default function SBillPreview({
                         </table>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 bg-slate-50 py-2 px-4 rounded-xl border border-slate-200 text-sm">
+                    <div className={`grid grid-cols-2 sm:grid-cols-3 ${isStockIssue ? "lg:grid-cols-3" : "lg:grid-cols-6"} gap-3 bg-slate-50 py-2 px-4 rounded-xl border border-slate-200 text-sm`}>
                         <div>
                             <span className="text-xs text-gray-500 block font-medium">Total Items</span>
                             <span className="font-bold text-gray-800 text-base">{sale.items?.length || 0}</span>
@@ -206,28 +257,39 @@ export default function SBillPreview({
                             <span className="text-xs text-gray-500 block font-medium">Total Qty</span>
                             <span className="font-bold text-gray-800 text-base">{sale.totalQty || sale.items?.reduce((s, i) => s + Number(i.qty || 0), 0) || 0}</span>
                         </div>
-                        <div>
-                            <span className="text-xs text-gray-500 block font-medium">Subtotal</span>
-                            <span className="font-bold text-gray-800 text-base">₹{Number(sale.totalAmount || sale.total || 0).toFixed(2)}</span>
-                        </div>
-                        <div>
-                            <span className="text-xs text-gray-500 block font-medium">Discount Total</span>
-                            <span className="font-bold text-amber-700 text-base">₹{Number(sale.discountTotal || 0).toFixed(2)}</span>
-                        </div>
-                        <div>
-                            <span className="text-xs text-gray-500 block font-medium">GST Amount</span>
-                            <span className="font-bold text-gray-800 text-base">₹{Number(sale.gstTotal || 0).toFixed(2)}</span>
-                        </div>
-                        <div className="net-amount-highlight">
-                            <span className="text-xs text-emerald-800 block font-bold">
-                                {isReturned ? "Return Status" : "Net Payable"}
-                            </span>
-                            <span className="font-bold text-emerald-700 text-lg">
-                                {isReturned
-                                    ? "Returned"
-                                    : `₹${Number(sale.netAmount || sale.grandTotal || sale.totalAmount || 0).toFixed(2)}`}
-                            </span>
-                        </div>
+                        {isStockIssue ? (
+                            <div className="net-amount-highlight">
+                                <span className="text-xs text-emerald-800 block font-bold">Total Stock Value</span>
+                                <span className="font-bold text-emerald-700 text-lg">
+                                    ₹{Number(sale.netAmount || sale.grandTotal || sale.totalAmount || 0).toFixed(2)}
+                                </span>
+                            </div>
+                        ) : (
+                            <>
+                                <div>
+                                    <span className="text-xs text-gray-500 block font-medium">Subtotal</span>
+                                    <span className="font-bold text-gray-800 text-base">₹{Number(sale.totalAmount || sale.total || 0).toFixed(2)}</span>
+                                </div>
+                                <div>
+                                    <span className="text-xs text-gray-500 block font-medium">Discount Total</span>
+                                    <span className="font-bold text-amber-700 text-base">₹{Number(sale.discountTotal || 0).toFixed(2)}</span>
+                                </div>
+                                <div>
+                                    <span className="text-xs text-gray-500 block font-medium">GST Amount</span>
+                                    <span className="font-bold text-gray-800 text-base">₹{Number(sale.gstTotal || 0).toFixed(2)}</span>
+                                </div>
+                                <div className="net-amount-highlight">
+                                    <span className="text-xs text-emerald-800 block font-bold">
+                                        {isReturned ? "Return Status" : "Net Payable"}
+                                    </span>
+                                    <span className="font-bold text-emerald-700 text-lg">
+                                        {isReturned
+                                            ? "Returned"
+                                            : `₹${Number(sale.netAmount || sale.grandTotal || sale.totalAmount || 0).toFixed(2)}`}
+                                    </span>
+                                </div>
+                            </>
+                        )}
                     </div>
                 </div>
 
@@ -252,17 +314,19 @@ export default function SBillPreview({
                         </span>
                     </div>
                     <div className="flex items-center gap-2">
-                        <button
-                            type="button"
-                            className="preview-action-btn print"
-                            onClick={() => {
-                                const token = localStorage.getItem("token");
-                                window.open(`${API_BASE_URL}/sales/pdf/${encodeURIComponent(sale.saleId)}?token=${encodeURIComponent(token || "")}`, "_blank");
-                            }}
-                        >
-                            <i className="bi bi-file-earmark-pdf"></i> View / Print PDF
-                        </button>
-                        {!isBillReturned(sale) && (
+                        {!isStockIssue && (
+                            <button
+                                type="button"
+                                className="preview-action-btn print"
+                                onClick={() => {
+                                    const token = localStorage.getItem("token");
+                                    window.open(`${API_BASE_URL}/sales/pdf/${encodeURIComponent(sale.saleId)}?token=${encodeURIComponent(token || "")}`, "_blank");
+                                }}
+                            >
+                                <i className="bi bi-file-earmark-pdf"></i> View / Print PDF
+                            </button>
+                        )}
+                        {!isReturned && (
                             <button
                                 type="button"
                                 className="preview-action-btn edit"

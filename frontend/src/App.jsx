@@ -24,6 +24,7 @@ import ProtectedRoute from "./Components/ProtectedRoute";
 import Remedies from "./Pages/Remedies.jsx"
 import Outstanding from "./Pages/Outstanding.jsx";
 import ExpiryReturn from "./Pages/ExpiryReturn.jsx";
+import ExpiryEntry from "./Pages/ExpiryEntry.jsx";
 import Offer from "./Pages/Offer";
 import SalesReturn from "./Components/SalesReturn.jsx";
 import Shop from "./Pages/Shop.jsx";
@@ -65,6 +66,7 @@ export default function App() {
           <Route path="/dashboard/outstanding" element={<Suspense fallback={<Loader />}><Outstanding /></Suspense>} />
           <Route path="/dashboard/sales-return" element={<Suspense fallback={<Loader />}><SalesReturn /></Suspense>} />
           <Route path="/dashboard/expiry-return" element={<Suspense fallback={<Loader />}><ExpiryReturn /></Suspense>} />
+          <Route path="/dashboard/expiry" element={<Suspense fallback={<Loader />}><ExpiryEntry /></Suspense>} />
           <Route path="/dashboard/offer" element={<Offer />} />
           <Route path="/dashboard/shop" element={<DShop />} />
         </Route>

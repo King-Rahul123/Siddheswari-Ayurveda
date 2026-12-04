@@ -36,13 +36,23 @@ const createEmptyRow = () => ({
     isDeleted: false,
 });
 
+// const createRows = (items = []) =>
+//     Array.from({ length: Math.max(70, items.length) }, (_, i) => ({
+//         ...createEmptyRow(),
+//         ...(items[i] || {}),
+//         id: i + 1,
+//     }));
+
 const createRows = (items = []) =>
     Array.from({ length: Math.max(70, items.length) }, (_, i) => ({
         ...createEmptyRow(),
         ...(items[i] || {}),
+        expiry: formatPreviousExpiry(
+            items[i]?.expiry || items[i]?.expiryDate
+        ),
         id: i + 1,
     }));
-
+    
 const formatPreviousBatch = (value) => {
     const batches = (Array.isArray(value) ? value : [value])
         .map((batch) => String(batch ?? "").trim())
@@ -50,16 +60,38 @@ const formatPreviousBatch = (value) => {
     return batches.join(", ");
 };
 
+// const formatPreviousExpiry = (value) => {
+//     const expiry = String(value ?? "").trim();
+//     const monthYear = expiry.match(/^(\d{1,2})\/(\d{2,4})$/);
+//     if (monthYear) {
+//         return `${monthYear[1].padStart(2, "0")}/${monthYear[2].slice(-2)}`;
+//     }
+
+//     const isoDate = expiry.match(/^\d{4}-(\d{2})-\d{2}$/);
+//     if (isoDate) {
+//         return `${isoDate[1]}/${expiry.slice(2, 4)}`;
+//     }
+
+//     return expiry === "-" || expiry === "—" ? "" : expiry;
+// };
+
 const formatPreviousExpiry = (value) => {
     const expiry = String(value ?? "").trim();
-    const monthYear = expiry.match(/^(\d{1,2})\/(\d{2,4})$/);
+
+    const monthYear = expiry.match(
+        /^(0?[1-9]|1[0-2])\/(\d{4}|\d{2})(?:\/\d{1,2})?$/
+    );
+
     if (monthYear) {
         return `${monthYear[1].padStart(2, "0")}/${monthYear[2].slice(-2)}`;
     }
 
-    const isoDate = expiry.match(/^\d{4}-(\d{2})-\d{2}$/);
+    const isoDate = expiry.match(
+        /^(\d{4})-(0[1-9]|1[0-2])(?:$|-)/
+    );
+
     if (isoDate) {
-        return `${isoDate[1]}/${expiry.slice(2, 4)}`;
+        return `${isoDate[2]}/${isoDate[1].slice(-2)}`;
     }
 
     return expiry === "-" || expiry === "—" ? "" : expiry;

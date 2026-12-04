@@ -151,14 +151,22 @@ export default function ShortExcess() {
         }
 
         navigate("/dashboard/sales/sale-invoice", {
-            state: { sale: entry.sale },
+            state: {
+                sale: entry.sale,
+                entryMode: "stockIssue",
+                returnTo: "/dashboard/short-excess",
+            },
         });
     };
 
     const handleEditSale = (event, sale) => {
         event.preventDefault();
         navigate("/dashboard/sales/sale-invoice", {
-            state: { sale },
+            state: {
+                sale,
+                entryMode: "stockIssue",
+                returnTo: "/dashboard/short-excess",
+            },
         });
     };
 
@@ -353,6 +361,7 @@ export default function ShortExcess() {
                 isClosing={isClosingPreview}
                 onClose={closeInvoicePreview}
                 onEdit={handleEditSale}
+                isStockIssue={selectedEntry?.movement === "issue"}
             />
         </div>
     );

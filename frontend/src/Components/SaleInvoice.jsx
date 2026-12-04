@@ -28,6 +28,7 @@ export default function SaleInvoice() {
   const editingSale = state?.sale || null;
   const isEditMode = Boolean(editingSale?.saleId);
   const isStockIssueMode = state?.entryMode === "stockIssue";
+  const returnPath = state?.returnTo || "/dashboard/sales";
   const [customer, setCustomer] = useState({
     customerCode: editingSale?.customerCode || "",
     customerName: editingSale?.customerName || "",
@@ -442,7 +443,7 @@ export default function SaleInvoice() {
           type: "success",
         });
         if (redirect) {
-          setTimeout(() => navigate("/dashboard/sales"), 700);
+          setTimeout(() => navigate(returnPath), 700);
         }
         return { saleId: saleData.saleId };
       }
@@ -571,7 +572,9 @@ export default function SaleInvoice() {
               ></i>
               <h2>
                 {isEditMode
-                  ? "Edit Sales Invoice"
+                  ? isStockIssueMode
+                    ? "Edit Stock Product Issue"
+                    : "Edit Sales Invoice"
                   : isStockIssueMode
                     ? "Stock Product Issue"
                     : "Sales Invoice"}

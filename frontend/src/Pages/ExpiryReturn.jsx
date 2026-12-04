@@ -301,6 +301,19 @@ const ExpiryReturn = () => {
     const keyword = searchTerm.trim().toLowerCase();
 
     return products.filter((product) => {
+      const quantity = Number(
+        product.quantity ??
+        product.qty ??
+        product.stockQuantity ??
+        product.currentStock ??
+        product.stock ??
+        0
+      );
+
+      if (!Number.isFinite(quantity) || quantity <= 0) {
+        return false;
+      }
+
       const expiryInfo = getExpiryInfo(product);
 
       if (!expiryInfo) {
@@ -1364,21 +1377,18 @@ const ExpiryReturn = () => {
                 <div className="return-content-header">
 
                   <div>
-                    <h4>
-                      Expiry Return Register
-                    </h4>
-
-                    <p>
-                      Expired and near-expiry stock
-                      requiring action.
-                    </p>
+                    <h4>Expiry Return Register</h4>
+                    <p>Expired and near-expiry stock requiring action.</p>
                   </div>
 
-                  <span className="return-badge expired">
-                    <i className="bi bi-exclamation-triangle-fill"></i>
-                    {filteredProducts.length} Items
-                  </span>
+                  <div className="justify between flex gap-3">
+                    <button type="button" className="btn btn-primary" onClick={() => navigate("/dashboard/expiry")}>Add Expiry</button>
 
+                    <span className="return-badge expired">
+                      <i className="bi bi-exclamation-triangle-fill"></i>
+                      {filteredProducts.length} Items
+                    </span>
+                  </div>
                 </div>
 
                 <div className="return-toolbar">

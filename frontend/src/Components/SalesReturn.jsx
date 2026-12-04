@@ -27,7 +27,7 @@ const createEmptyRow = () => ({
 });
 
 const createRows = () =>
-    Array.from({ length: 15 }, (_, i) => ({
+    Array.from({ length: 50 }, (_, i) => ({
         id: i + 1,
         ...createEmptyRow(),
     }));

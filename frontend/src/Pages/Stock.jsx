@@ -263,9 +263,10 @@ export default function Stock() {
                 }))
         ),
         ...(sales || []).filter((sale) => !isProcessedReturn(sale)).flatMap((sale) =>
-            String(sale.customerName || sale.customer || "").trim().toLowerCase() === "short products"
-                ? []
-                : (sale.items || [])
+            // String(sale.customerName || sale.customer || "").trim().toLowerCase() === "short products"
+            //     ? []
+            //     : 
+                (sale.items || [])
                 .filter((item) => {
                     const itemCode = String(item.itemCode || item.productId || "").trim().toLowerCase();
                     const productCode = String(selectedProduct.code || "").trim().toLowerCase();
@@ -483,12 +484,12 @@ export default function Stock() {
 
         (sales || [])
             .filter((sale) => isWithinDateRange(sale.date || sale.createdAt))
-            .filter(
-                (sale) =>
-                    String(sale.customerName || sale.customer || "")
-                        .trim()
-                        .toLowerCase() !== "short products",
-            )
+            // .filter(
+            //     (sale) =>
+            //         String(sale.customerName || sale.customer || "")
+            //             .trim()
+            //             .toLowerCase() !== "short products",
+            // )
             .forEach((sale) => {
                 (sale.items || []).forEach((item) => {
                     recordMovement(item, "outward", toFiniteNumber(item.qty));
@@ -589,12 +590,12 @@ export default function Stock() {
                             isWithinDateRange(sale.date || sale.createdAt) &&
                             !isProcessedReturn(sale),
                     )
-                    .filter(
-                        (sale) =>
-                            String(sale.customerName || sale.customer || "")
-                                .trim()
-                                .toLowerCase() !== "short products",
-                    )
+                    // .filter(
+                    //     (sale) =>
+                    //         String(sale.customerName || sale.customer || "")
+                    //             .trim()
+                    //             .toLowerCase() !== "short products",
+                    // )
                     .flatMap((sale) =>
                         (sale.items || [])
                             .filter((item) => hasValidBatch(item.batch))
