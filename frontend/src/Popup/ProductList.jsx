@@ -49,6 +49,9 @@ const hasExpiredStock = (item, today) => {
     return expiryDate <= today;
 };
 
+const hasZeroStockBatch = (item) =>
+    item.batch !== "-" && Number(item.stock) === 0;
+
 export default function ProductList({
     show,
     onClose,
@@ -213,8 +216,8 @@ export default function ProductList({
         const hasBatch = item.batch !== "-";
         if (onlyEmptyBatch ? hasBatch : !hasBatch) return false;
 
-        const stockCount = Number(item.stock);
-        if (hasBatch && (!Number.isFinite(stockCount) || stockCount <= 0)) return false;
+        // const stockCount = Number(item.stock);
+        // if (hasBatch && (!Number.isFinite(stockCount) || stockCount <= 0)) return false;
 
         const text = search.toLowerCase();
         const nameMatch = String(item.productName || "").toLowerCase().includes(text);
@@ -442,6 +445,7 @@ export default function ProductList({
                                                 [
                                                     index === selectedIndex ? "table-primary" : "",
                                                     hasExpiredStock(item, today) ? "expired-stock-row" : "",
+                                                    hasZeroStockBatch(item) ? "zero-stock-batch-row" : "",
                                                 ].filter(Boolean).join(" ")
                                             }
                                             onClick={() => {

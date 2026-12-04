@@ -90,8 +90,12 @@ table thead tr{
 }
 
 .customer-table-wrapper table tbody tr.expired-stock-row > td {
-    background: #f3e8ff !important;
-    color: #7e22ce !important;
+    /* background: #f3e8ff !important; */
+    color: #7402d8 !important;
+}
+
+.customer-table-wrapper table tbody tr.zero-stock-batch-row > td {
+    color: #dc2626 !important;
 }
 
 :root {
