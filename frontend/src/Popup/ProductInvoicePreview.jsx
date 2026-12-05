@@ -107,12 +107,16 @@ export default function ProductInvoicePreview({
         0
     );
 
-    const invoiceTotal = Number(
-        record.netAmount ??
-        record.grandTotal ??
-        record.totalAmount ??
-        calculatedTotal
-    );
+    const invoiceTotal =
+        [
+            record.netAmount,
+            record.grandTotal,
+            record.totalAmount,
+            record.totalamount,
+        ]
+            .map(Number)
+            .find((amount) => Number.isFinite(amount) && amount !== 0) ??
+        calculatedTotal;
 
     return (
         <div className="product-ledger-overlay product-invoice-overlay" onClick={onClose}>
