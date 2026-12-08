@@ -10,6 +10,7 @@ const SalesReturn = require("../models/SalesReturn");
 const { getNextSequence, getCurrentSequence } = require("../models/Counter");
 const authMiddleware = require("../middleware/authMiddleware");
 const { generateSalePDF } = require("../utils/pdfGenerator");
+const resolveInvoiceUsernames = require("../utils/resolveInvoiceUsernames");
 
 const resolveCustomerGender = async (saleData, fallback = "") => {
   const explicitGender =
@@ -92,7 +93,7 @@ router.get("/next-stock-issue-id", async (req, res) => {
 router.get("/", async (req, res) => {
   try {
     const sales = await Sale.find().sort({ createdAt: -1 });
-    res.json(sales);
+    res.json(await resolveInvoiceUsernames(sales));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -286,9 +287,18 @@ router.put("/:saleId", async (req, res) => {
       ...saleData,
       gender: await resolveCustomerGender(saleData, sale.gender)
     };
+    const updatedBy = req.user.username;
+    const updateHistory = Array.isArray(sale.updatedByHistory) &&
+      sale.updatedByHistory.length
+      ? sale.updatedByHistory
+      : sale.updatedBy
+        ? [sale.updatedBy]
+        : [];
     sale.set({
       ...resolvedSaleData,
       createdBy: sale.createdBy || resolvedSaleData?.createdBy || req.user?.username || "Admin",
+      updatedBy,
+      updatedByHistory: [...updateHistory, updatedBy],
       saleId: sale.saleId,
       paidAmount,
       dueAmount,

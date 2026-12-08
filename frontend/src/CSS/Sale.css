@@ -621,11 +621,12 @@
 .creator-id-badge {
     display: inline-flex;
     align-items: center;
-    background: #ffffff;
+    /* background: #ffffff; */
     color: #065f46;
-    border: 1.5px solid #10b981;
-    padding: 3px 9px;
-    border-radius: 8px;
+    gap: 4px;
+    /* border: 1.5px solid #10b981; */
+    /* padding: 3px 9px; */
+    /* border-radius: 8px; */
     font-weight: 700;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 13.5px;

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, Fragment } from "react";
 import { API_BASE_URL } from "../api/config";
 
 export default function SBillPreview({
@@ -54,6 +54,12 @@ export default function SBillPreview({
 
     if (!sale) return null;
 
+    const updatedByIds = sale.updatedByHistory?.length
+        ? sale.updatedByHistory
+        : sale.updatedBy
+            ? [sale.updatedBy]
+            : [];
+
     const isReturned = Boolean(isBillReturned?.(sale) || sale.returnId);
     const displayStatus = isReturned
         ? "Return"
@@ -104,11 +110,32 @@ export default function SBillPreview({
                                 <i className="bi bi-person-badge-fill text-emerald-700 mr-1"></i> Billed By (User ID)
                             </span>
                             <div className="mt-1">
-                                <span className="creator-id-badge">
+                                <span className="creator-id-badge bg-white px-2 py-0.5 rounded-sm border-1 border-emerald-500 font-semibold">
                                     <i className="bi bi-person-check-fill text-emerald-600 mr-1"></i>
                                     {sale.createdBy || "Admin"}
                                 </span>
                             </div>
+                            {updatedByIds.length > 0 && (
+                                <div className="mt-2">
+                                    <span className="text-gray-500 text-xs block font-medium">
+                                        Updated By (User ID)
+                                    </span>
+
+                                    <div className="flex flex-wrap items-center gap-1">
+                                        {updatedByIds.map((userId, index) => (
+                                            <Fragment key={`${userId}-${index}`}>
+                                                <span className="creator-id-badge">
+                                                    {userId}
+                                                </span>
+
+                                                {index < updatedByIds.length - 1 && (
+                                                    <span className="text-gray-500">,</span>
+                                                )}
+                                            </Fragment>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
                         </div>
                         <div>
                             <span className="text-gray-500 text-xs block font-medium">Invoice Date</span>

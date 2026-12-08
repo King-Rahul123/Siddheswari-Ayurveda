@@ -54,6 +54,8 @@ const purchaseSchema = new mongoose.Schema(
     totalQty: { type: Number, default: 0 },
     totalItems: { type: Number, default: 0 },
     createdBy: { type: String, default: "" },
+    updatedBy: { type: String, default: "" },
+    updatedByHistory: { type: [String], default: [] },
     items: [purchaseItemSchema]
   },
   { timestamps: true }

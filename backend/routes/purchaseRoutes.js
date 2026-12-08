@@ -6,6 +6,7 @@ const Product = require("../models/Product");
 const Stock = require("../models/Stock");
 const { Counter, getNextSequence } = require("../models/Counter");
 const authMiddleware = require("../middleware/authMiddleware");
+const resolveInvoiceUsernames = require("../utils/resolveInvoiceUsernames");
 
 const stockReceiveInvoiceSequence = "stockReceiveInvoice";
 const legacyStockReceiveInvoiceSequence = "stockReceiveInvoiceFrom001";
@@ -67,7 +68,7 @@ router.get("/current-stock-receive-invoice", async (req, res) => {
 router.get("/", async (req, res) => {
   try {
     const purchases = await Purchase.find().sort({ createdAt: -1 });
-    res.json(purchases);
+    res.json(await resolveInvoiceUsernames(purchases));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -572,6 +573,15 @@ router.put("/:id", async (req, res) => {
     existingPurchase.totalQty = newTotalQty;
     existingPurchase.totalItems = newTotalItems;
     existingPurchase.items = items || [];
+    const updatedBy = req.user.username;
+    const updateHistory = Array.isArray(existingPurchase.updatedByHistory) &&
+      existingPurchase.updatedByHistory.length
+      ? existingPurchase.updatedByHistory
+      : existingPurchase.updatedBy
+        ? [existingPurchase.updatedBy]
+        : [];
+    existingPurchase.updatedByHistory = [...updateHistory, updatedBy];
+    existingPurchase.updatedBy = updatedBy;
 
     await existingPurchase.save();
 

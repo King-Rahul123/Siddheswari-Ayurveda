@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, Fragment } from "react";
 
 export default function PBillPreview({ purchase, isVisible, isClosing, onClose }) {
     const modalRef = useRef(null);
@@ -44,6 +44,12 @@ export default function PBillPreview({ purchase, isVisible, isClosing, onClose }
     }, [onClose, purchase]);
 
     if (!purchase) return null;
+
+    const updatedByIds = purchase.updatedByHistory?.length
+        ? purchase.updatedByHistory
+        : purchase.updatedBy
+            ? [purchase.updatedBy]
+            : [];
 
     const formatPurchaseDate = (dateVal) => {
         if (!dateVal) return "-";
@@ -165,6 +171,25 @@ export default function PBillPreview({ purchase, isVisible, isClosing, onClose }
                         <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-900 border border-emerald-200 px-2 py-1 rounded-md font-mono font-bold text-xs shadow-xs">
                             {purchase.createdAt ? new Date(purchase.createdAt).toLocaleString() : "N/A"}
                         </span>
+                        {updatedByIds.length > 0 && (
+                            <div className="flex items-center gap-2">
+                                <span className="text-gray-500 text-xs block font-medium">Updated By:</span>
+
+                                <div className="flex flex-wrap items-center gap-1">
+                                    {updatedByIds.map((userId, index) => (
+                                        <Fragment key={`${userId}-${index}`}>
+                                            <span className="creator-id-badge">
+                                                {userId}
+                                            </span>
+
+                                            {index < updatedByIds.length - 1 && (
+                                                <span className="text-gray-500">,</span>
+                                            )}
+                                        </Fragment>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
                     </div>
                     <div className="flex items-center gap-3">
                         <button type="button" className="px-5 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl font-semibold text-sm transition shadow-sm flex items-center gap-2 cursor-pointer" onClick={() => window.print()}><i className="bi bi-printer-fill"></i> Print Invoice</button>

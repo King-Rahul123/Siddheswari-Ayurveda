@@ -44,6 +44,8 @@ const saleSchema = new mongoose.Schema(
     netAmount: { type: Number, default: 0 },
     totalQty: { type: Number, default: 0 },
     createdBy: { type: String, default: "" },
+    updatedBy: { type: String, default: "" },
+    updatedByHistory: { type: [String], default: [] },
     pdfPath: { type: String, default: "" },
     payments: [paymentLogSchema],
     items: [saleItemSchema]
