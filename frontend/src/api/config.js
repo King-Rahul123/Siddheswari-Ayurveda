@@ -1,5 +1,5 @@
 export const API_BASE_URL =
-  import.meta.env?.VITE_API_BASE_URL || "https://itunes-surname-fastest-expressions.trycloudflare.com/api";
+  import.meta.env?.VITE_API_BASE_URL || "https://fossil-powell-controller-ruth.trycloudflare.com/api";
   // import.meta.env?.VITE_API_BASE_URL || "http://localhost:5000/api";
 
 // Root backend URL without trailing /api
