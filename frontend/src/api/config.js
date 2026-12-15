@@ -1,5 +1,5 @@
 export const API_BASE_URL =
-  import.meta.env?.VITE_API_BASE_URL || "https://gel-lines-command-teams.trycloudflare.com/api";
+  import.meta.env?.VITE_API_BASE_URL || "https://analyze-directed-speaker-genuine.trycloudflare.com/api";
   // import.meta.env?.VITE_API_BASE_URL || "http://localhost:5000/api";
 
 // Root backend URL without trailing /api
