@@ -162,10 +162,11 @@ const ExpiryEntry = () => {
       return;
     }
 
-    if (columnIndex < 7) {
-      focusTableCell(rowIndex, columnIndex + 1);
+    if (columnIndex !== 5) {
+      focusTableCell(rowIndex, 5);
       return;
     }
+
     if (rowIndex < rows.length - 1) {
       focusTableCell(rowIndex + 1, 0);
       return;
@@ -374,9 +375,9 @@ const ExpiryEntry = () => {
                               rowRefs.current[index][2] = element;
                             }}
                             value={row.hsn}
-                            onChange={(event) => updateRow(index, "hsn", event.target.value)}
+                            readOnly
                             onKeyDown={(event) => handleTableKey(event, index, 2)}
-                            placeholder="HSN"
+                            aria-label={`HSN for row ${index + 1}`}
                           />
                         </td>
                         <td>
@@ -386,9 +387,9 @@ const ExpiryEntry = () => {
                               rowRefs.current[index][3] = element;
                             }}
                             value={row.batch}
-                            onChange={(event) => updateRow(index, "batch", event.target.value)}
+                            readOnly
                             onKeyDown={(event) => handleTableKey(event, index, 3)}
-                            placeholder="Batch"
+                            aria-label={`Batch for row ${index + 1}`}
                           />
                         </td>
                         <td>
@@ -398,9 +399,9 @@ const ExpiryEntry = () => {
                               rowRefs.current[index][4] = element;
                             }}
                             value={row.expiryDate}
-                            onChange={(event) => updateRow(index, "expiryDate", event.target.value)}
+                            readOnly
                             onKeyDown={(event) => handleTableKey(event, index, 4)}
-                            placeholder="MM/YY"
+                            aria-label={`Expiry date for row ${index + 1}`}
                           />
                         </td>
                         <td>
@@ -425,12 +426,10 @@ const ExpiryEntry = () => {
                               rowRefs.current[index][6] = element;
                             }}
                             type="number"
-                            min="0"
-                            step="any"
                             value={row.mrp}
-                            onChange={(event) => updateRow(index, "mrp", event.target.value)}
+                            readOnly
                             onKeyDown={(event) => handleTableKey(event, index, 6)}
-                            placeholder="0.00"
+                            aria-label={`MRP for row ${index + 1}`}
                           />
                         </td>
                         <td>
@@ -440,12 +439,10 @@ const ExpiryEntry = () => {
                               rowRefs.current[index][7] = element;
                             }}
                             type="number"
-                            min="0"
-                            step="any"
                             value={row.rate}
-                            onChange={(event) => updateRow(index, "rate", event.target.value)}
+                            readOnly
                             onKeyDown={(event) => handleTableKey(event, index, 7)}
-                            placeholder="0.00"
+                            aria-label={`Rate for row ${index + 1}`}
                           />
                         </td>
                         <td className="expiry-entry-amount">
@@ -492,6 +489,8 @@ const ExpiryEntry = () => {
             />
             <ProductList
               show={showProductList}
+              reservedItems={rows}
+              excludeReservedIndex={selectedProductRow}
               onClose={() => {
                 setShowProductList(false);
                 window.setTimeout(
@@ -503,7 +502,7 @@ const ExpiryEntry = () => {
                 selectProduct(selectedProductRow, product);
                 setShowProductList(false);
                 window.setTimeout(
-                  () => rowRefs.current[selectedProductRow]?.[2]?.focus(),
+                  () => rowRefs.current[selectedProductRow]?.[5]?.focus(),
                   100,
                 );
               }}

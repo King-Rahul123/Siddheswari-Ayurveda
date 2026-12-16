@@ -27,10 +27,11 @@ export default function Settings({ show, onClose }) {
 	const [backupAcknowledged, setBackupAcknowledged] = useState(false);
 	const [replaceAcknowledged, setReplaceAcknowledged] = useState(false);
 	const [downloadingBackup, setDownloadingBackup] = useState(false);
+	const [copyingBackup, setCopyingBackup] = useState(false);
 	const [importingBackup, setImportingBackup] = useState(false);
 	const [importComplete, setImportComplete] = useState(false);
 	const [importedRecordCount, setImportedRecordCount] = useState(0);
-	const importLocked = importingBackup || importComplete;
+	const importLocked = copyingBackup || importingBackup || importComplete;
 
 	let loggedInUser = null;
 	try {
@@ -120,6 +121,37 @@ export default function Settings({ show, onClose }) {
 			return false;
 		} finally {
 			setDownloadingBackup(false);
+		}
+	};
+
+	const handleBackupToSecondary = async () => {
+		const confirmed = window.confirm(
+			"This will replace all application records on port 27018 with the current data from port 27017. Continue?",
+		);
+		if (!confirmed) return;
+
+		setCopyingBackup(true);
+		try {
+			const response = await apiFetch("/database/copy-to-backup", {
+				method: "POST",
+				body: JSON.stringify({ confirmReplace: true }),
+			});
+			const result = await response.json();
+			if (!response.ok) {
+				throw new Error(result.message || "Failed to copy database to port 27018");
+			}
+
+			const copiedRecordCount = Object.values(result.counts || {}).reduce(
+				(total, count) => total + count,
+				0,
+			);
+			toast.success(
+				`Backup to port 27018 completed: ${copiedRecordCount.toLocaleString()} records copied`,
+			);
+		} catch (error) {
+			showSettingsError(error.message || "Failed to copy database to port 27018");
+		} finally {
+			setCopyingBackup(false);
 		}
 	};
 
@@ -466,6 +498,30 @@ export default function Settings({ show, onClose }) {
 								<div className="settings-export-card">
 									<div className="settings-export-copy">
 										<div className="settings-export-icon">
+											<i className="bi bi-database-up" aria-hidden="true"></i>
+										</div>
+										<div>
+											<strong>Copy main database to port 27018</strong>
+											<p>Replace the backup database records with the current data from port 27017.</p>
+										</div>
+									</div>
+									<button
+										type="button"
+										className="settings-primary-btn"
+										onClick={handleBackupToSecondary}
+										disabled={copyingBackup || downloadingBackup || importingBackup}
+									>
+										<i
+											className={`bi ${copyingBackup ? "bi-arrow-repeat" : "bi-database-up"}`}
+											aria-hidden="true"
+										></i>
+										{copyingBackup ? "Copying..." : "Backup to 27018"}
+									</button>
+								</div>
+
+								<div className="settings-export-card">
+									<div className="settings-export-copy">
+										<div className="settings-export-icon">
 											<i className="bi bi-download" aria-hidden="true"></i>
 										</div>
 										<div>
@@ -477,7 +533,7 @@ export default function Settings({ show, onClose }) {
 										type="button"
 										className="settings-secondary-btn"
 										onClick={downloadCurrentBackup}
-										disabled={downloadingBackup || importingBackup}
+										disabled={downloadingBackup || importingBackup || copyingBackup}
 									>
 										<i className="bi bi-download" aria-hidden="true"></i>
 										{downloadingBackup ? "Preparing..." : "Download JSON"}
@@ -499,7 +555,7 @@ export default function Settings({ show, onClose }) {
 											type="file"
 											accept=".json,application/json"
 											onChange={handleBackupFileChange}
-											disabled={importingBackup || downloadingBackup}
+											disabled={importingBackup || downloadingBackup || copyingBackup}
 										/>
 									</label>
 
@@ -516,7 +572,7 @@ export default function Settings({ show, onClose }) {
 										<select
 											value={importMode}
 											onChange={handleImportModeChange}
-											disabled={importingBackup || downloadingBackup}
+											disabled={importingBackup || downloadingBackup || copyingBackup}
 										>
 											<option value="merge">Merge backup with existing data</option>
 											<option value="replace_with_backup">
@@ -599,6 +655,7 @@ export default function Settings({ show, onClose }) {
 											disabled={
 												importingBackup ||
 												downloadingBackup ||
+												copyingBackup ||
 												(importMode === "replace" && !replaceAcknowledged) ||
 												(importMode === "replace_with_backup" &&
 													backupReady &&

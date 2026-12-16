@@ -173,7 +173,7 @@ export default function Outstanding() {
 
       const matchesSearch =
         !keyword ||
-        String(bill.invoiceNumber ?? bill.billNumber ?? "")
+        String(bill.invoiceNumber ?? bill.billNumber ?? bill.saleId ?? "")
           .toLowerCase()
           .includes(keyword) ||
         String(bill.customerName ?? bill.customer ?? "")

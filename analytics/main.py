@@ -14,7 +14,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-MONGO_URI = os.getenv("MONGO_URI", "mongodb://127.0.0.1:27018/")
+MONGO_URI = os.getenv("MONGO_URI", "mongodb://127.0.0.1:27017/")
 DB_NAME = os.getenv("DB_NAME", "siddheswari_ayurveda")
 
 def get_db():

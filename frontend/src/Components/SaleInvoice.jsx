@@ -894,6 +894,8 @@ export default function SaleInvoice() {
         <ProductList
           show={showProductPopup}
           mode="sale"
+          reservedItems={isEditMode ? [] : items}
+          excludeReservedIndex={selectedRow}
           onClose={() => {
             setShowProductPopup(false);
             setTimeout(() => {

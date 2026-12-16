@@ -6,6 +6,8 @@ const authMiddleware = require("../middleware/authMiddleware");
 
 const router = express.Router();
 const MAX_BACKUP_SIZE = 200 * 1024 * 1024;
+// const BACKUP_MONGO_URI =
+//   process.env.MONGO_BACKUP_URI || "mongodb://127.0.0.1:27018/siddheswari_ayurveda";
 const SNAPSHOT_FORMAT = "siddheswari-ayurveda-database";
 const SNAPSHOT_VERSION = 1;
 const COLLECTIONS = new Set([
@@ -51,8 +53,8 @@ const requireAdmin = (req, res, next) => {
 
 router.use(authMiddleware, requireAdmin);
 
-const listAppCollections = async () => {
-  const collections = await mongoose.connection.db
+const listAppCollections = async (database) => {
+  const collections = await database
     .listCollections({}, { nameOnly: true })
     .toArray();
   return collections
@@ -61,12 +63,12 @@ const listAppCollections = async () => {
     .sort();
 };
 
-const readSnapshot = async () => {
-  const collectionNames = await listAppCollections();
+const readSnapshot = async (database) => {
+  const collectionNames = await listAppCollections(database);
   const collections = {};
 
   for (const name of collectionNames) {
-    collections[name] = await mongoose.connection.db.collection(name).find({}).toArray();
+    collections[name] = await database.collection(name).find({}).toArray();
   }
 
   return {
@@ -104,20 +106,20 @@ const validateSnapshot = (snapshot) => {
   }
 };
 
-const clearAppCollections = async () => {
-  const collectionNames = await listAppCollections();
+const clearAppCollections = async (database) => {
+  const collectionNames = await listAppCollections(database);
   for (const name of collectionNames) {
-    await mongoose.connection.db.collection(name).deleteMany({});
+    await database.collection(name).deleteMany({});
   }
 };
 
-const restoreSnapshot = async (snapshot, { replace = false } = {}) => {
-  if (replace) await clearAppCollections();
+const restoreSnapshot = async (database, snapshot, { replace = false } = {}) => {
+  if (replace) await clearAppCollections(database);
 
   for (const [name, documents] of Object.entries(snapshot.collections)) {
     if (documents.length === 0) continue;
 
-    const collection = mongoose.connection.db.collection(name);
+    const collection = database.collection(name);
     if (replace) {
       await collection.insertMany(documents, { ordered: true });
       continue;
@@ -151,7 +153,7 @@ const restoreSnapshot = async (snapshot, { replace = false } = {}) => {
 
 router.get("/export", async (req, res) => {
   try {
-    const snapshot = await readSnapshot();
+    const snapshot = await readSnapshot(mongoose.connection.db);
     const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
     const json = EJSON.stringify(snapshot, null, 2, { relaxed: false });
 
@@ -166,6 +168,75 @@ router.get("/export", async (req, res) => {
     return res.status(500).json({ message: "Failed to export database", error: error.message });
   }
 });
+
+// router.post("/copy-to-backup", async (req, res) => {
+//   if (req.body?.confirmReplace !== true) {
+//     return res.status(400).json({ message: "Confirm replacement of the backup database" });
+//   }
+
+//   let backupConnection;
+//   try {
+//     backupConnection = mongoose.createConnection(BACKUP_MONGO_URI);
+//     await backupConnection.asPromise();
+
+//     const source = mongoose.connection;
+//     const destination = backupConnection;
+//     if (
+//       source.name === destination.name &&
+//       source.host?.toLowerCase() === destination.host?.toLowerCase() &&
+//       source.port === destination.port
+//     ) {
+//       return res.status(400).json({
+//         message: "The backup destination must be a different MongoDB database"
+//       });
+//     }
+
+//     const sourceSnapshot = await readSnapshot(source.db);
+//     const destinationSnapshot = await readSnapshot(destination.db);
+//     try {
+//       await restoreSnapshot(destination.db, sourceSnapshot, { replace: true });
+//     } catch (copyError) {
+//       try {
+//         await restoreSnapshot(destination.db, destinationSnapshot, { replace: true });
+//       } catch (rollbackError) {
+//         console.error("Database backup rollback failed:", rollbackError);
+//         return res.status(500).json({
+//           message: "Copy failed and the backup database could not be restored",
+//           error: copyError.message,
+//           rollbackError: rollbackError.message
+//         });
+//       }
+
+//       return res.status(500).json({
+//         message: "Copy failed; the backup database was restored",
+//         error: copyError.message
+//       });
+//     }
+
+//     const counts = Object.fromEntries(
+//       Object.entries(sourceSnapshot.collections).map(([name, documents]) => [
+//         name,
+//         documents.length
+//       ])
+//     );
+//     return res.json({
+//       success: true,
+//       sourcePort: source.port,
+//       destinationPort: destination.port,
+//       counts
+//     });
+//   } catch (error) {
+//     console.error("Database copy to backup failed:", error);
+//     return res.status(500).json({
+//       message: "Failed to copy the main database to the backup database",
+//       error: error.message
+//     });
+//   } finally {
+//     if (backupConnection?.readyState === 1) {
+//       await backupConnection.close();
+//     }
+//   }
+// });
 
 router.post("/import", (req, res, next) => {
   upload.single("backup")(req, res, (error) => {
@@ -202,16 +273,16 @@ router.post("/import", (req, res, next) => {
     );
 
     if (mode === "merge") {
-      await restoreSnapshot(uploadedSnapshot);
+      await restoreSnapshot(mongoose.connection.db, uploadedSnapshot);
       return res.json({ success: true, mode, counts });
     }
 
-    const rollbackSnapshot = await readSnapshot();
+    const rollbackSnapshot = await readSnapshot(mongoose.connection.db);
     try {
-      await restoreSnapshot(uploadedSnapshot, { replace: true });
+      await restoreSnapshot(mongoose.connection.db, uploadedSnapshot, { replace: true });
     } catch (importError) {
       try {
-        await restoreSnapshot(rollbackSnapshot, { replace: true });
+        await restoreSnapshot(mongoose.connection.db, rollbackSnapshot, { replace: true });
       } catch (rollbackError) {
         console.error("Database import rollback failed:", rollbackError);
         return res.status(500).json({

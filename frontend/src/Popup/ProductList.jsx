@@ -52,11 +52,29 @@ const hasExpiredStock = (item, today) => {
 const hasZeroStockBatch = (item) =>
     item.batch !== "-" && Number(item.stock) === 0;
 
+const matchesStockRecord = (stock, saleItem) => {
+    const stockId = stock.stockId || stock._id;
+    const saleStockId = saleItem.stockId || saleItem._id;
+    if (stockId && saleStockId) {
+        return String(stockId) === String(saleStockId);
+    }
+
+    const stockCode = String(stock.itemCode || stock.code || "").trim().toLowerCase();
+    const saleCode = String(saleItem.itemCode || saleItem.code || "").trim().toLowerCase();
+    if (!stockCode || stockCode !== saleCode) return false;
+
+    const stockBatch = String(stock.batch || "").trim().toLowerCase();
+    const saleBatch = String(saleItem.batch || "").trim().toLowerCase();
+    return stockBatch === saleBatch;
+};
+
 export default function ProductList({
     show,
     onClose,
     onSelect,
     onlyEmptyBatch = false,
+    reservedItems = [],
+    excludeReservedIndex = -1,
 }) {
 
     const [products, setProducts] = useState([]);
@@ -192,7 +210,23 @@ export default function ProductList({
         };
     });
 
-    const listToDisplay = [...stockItemsMapped, ...missingProdItems];
+    const listToDisplay = [...stockItemsMapped, ...missingProdItems].map((item) => {
+        const reservedQuantity = reservedItems.reduce((total, saleItem, index) => {
+            if (
+                index === excludeReservedIndex ||
+                !matchesStockRecord(item, saleItem)
+            ) {
+                return total;
+            }
+
+            return total + Math.max(0, Number(saleItem.qty) || 0);
+        }, 0);
+
+        return {
+            ...item,
+            stock: Math.max(0, (Number(item.stock) || 0) - reservedQuantity),
+        };
+    });
 
     function formatBatch(batchValue) {
         if (Array.isArray(batchValue)) {
