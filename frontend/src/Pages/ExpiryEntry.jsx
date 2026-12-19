@@ -241,8 +241,7 @@ const ExpiryEntry = () => {
           <section className="expiry-entry-page">
             <header className="expiry-entry-heading">
               <div>
-                <span className="expiry-entry-eyebrow">Inventory returns</span>
-                <h2>Expired Product Return</h2>
+                <h2 className="expiry-entry-title">Expired Product Return</h2>
                 <p>Create a bill for expired products being returned to the company.</p>
               </div>
               <button
@@ -250,7 +249,7 @@ const ExpiryEntry = () => {
                 className="expiry-entry-back"
                 onClick={() => navigate("/dashboard/expiry-return", { state: { tab: "expiry" } })}
               >
-                <i className="bi bi-arrow-left" /> Back to expiry register
+                <i className="bi bi-arrow-left" /> Back to Expiry Return
               </button>
             </header>
 

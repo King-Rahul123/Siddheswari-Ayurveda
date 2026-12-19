@@ -18,6 +18,9 @@ const ExpiryReturn = () => {
 
   const [products, setProducts] = useState([]);
   const [salesData, setSalesData] = useState([]);
+  const [expiryBills, setExpiryBills] = useState([]);
+  const [expiryBillsLoading, setExpiryBillsLoading] = useState(true);
+  const [expiryView, setExpiryView] = useState("Products");
 
   const [salesReturnList, setSalesReturnList] = useState([]);
   const [salesReturnLoading, setSalesReturnLoading] = useState(true);
@@ -38,7 +41,6 @@ const ExpiryReturn = () => {
     }
   }, [location.state]);
   const [expiryFilter, setExpiryFilter] = useState("All");
-  const [actionFilter, setActionFilter] = useState("All");
   const [salesStatusFilter, setSalesStatusFilter] = useState("All");
 
   const [selectedProduct, setSelectedProduct] = useState(null);
@@ -92,6 +94,28 @@ const ExpiryReturn = () => {
   useEffect(() => {
     loadExpiryStock();
   }, [loadExpiryStock]);
+
+  const loadExpiryBills = useCallback(async () => {
+    setExpiryBillsLoading(true);
+    try {
+      const response = await apiFetch("/expiry-return");
+      if (!response.ok) {
+        throw new Error("Unable to load expiry bills");
+      }
+      const data = await response.json();
+      setExpiryBills(Array.isArray(data) ? data : data.bills || []);
+    } catch (error) {
+      console.error("Expiry bills error:", error);
+      setExpiryBills([]);
+      toast.error("Unable to load expiry bills");
+    } finally {
+      setExpiryBillsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadExpiryBills();
+  }, [loadExpiryBills]);
 
   // =========================================================
   // LOAD SALES
@@ -331,9 +355,6 @@ const ExpiryReturn = () => {
         product.batchNo ||
         "—";
 
-      const actionStatus =
-        product.actionStatus || "";
-
       const matchesSearch =
         !keyword ||
         String(productName)
@@ -357,31 +378,69 @@ const ExpiryReturn = () => {
           expiryInfo.days <= 60;
       }
 
-      let matchesAction = true;
-
-      if (actionFilter === "Pending") {
-        matchesAction = !actionStatus;
-      } else if (actionFilter === "Returned") {
-        matchesAction =
-          actionStatus === "Returned";
-      } else if (actionFilter === "No Stock") {
-        matchesAction =
-          actionStatus === "No Stock";
-      }
-
       return (
         matchesSearch &&
-        matchesExpiry &&
-        matchesAction
+        matchesExpiry
       );
     });
   }, [
     products,
     searchTerm,
     expiryFilter,
-    actionFilter,
     getExpiryInfo,
   ]);
+
+  const filteredExpiryBills = useMemo(() => {
+    const keyword = searchTerm.trim().toLowerCase();
+    const grouped = new Map();
+
+    expiryBills.forEach((item) => {
+      const invoiceNumber =
+        item.invoiceNumber ||
+        item.billNumber ||
+        item.returnId ||
+        "—";
+      const existing = grouped.get(invoiceNumber) || {
+        invoiceNumber,
+        companyName: item.companyName || "—",
+        returnDate: item.returnDate || item.actionDate || item.createdAt || "",
+        items: [],
+      };
+      existing.items.push(item);
+      grouped.set(invoiceNumber, existing);
+    });
+
+    return Array.from(grouped.values())
+      .map((bill) => ({
+        ...bill,
+        quantity: bill.items.reduce(
+          (sum, item) => sum + Number(item.qty || 0),
+          0
+        ),
+        amount: bill.items.reduce(
+          (sum, item) =>
+            sum +
+            Number(
+              item.amount ||
+              Number(item.qty || 0) *
+              Number(item.rate || item.mrp || 0)
+            ),
+          0
+        ),
+      }))
+      .filter((bill) => {
+        if (!keyword) return true;
+        return [
+          bill.invoiceNumber,
+          bill.companyName,
+          bill.returnDate,
+          ...bill.items.map((item) => item.productName),
+          ...bill.items.map((item) => item.batch),
+        ].some((value) =>
+          String(value || "").toLowerCase().includes(keyword)
+        );
+      });
+  }, [expiryBills, searchTerm]);
 
   // =========================================================
   // SALES NORMALIZATION
@@ -1386,7 +1445,9 @@ const ExpiryReturn = () => {
 
                     <span className="return-badge expired">
                       <i className="bi bi-exclamation-triangle-fill"></i>
-                      {filteredProducts.length} Items
+                      {expiryView === "Bills"
+                        ? `${filteredExpiryBills.length} Bills`
+                        : `${filteredProducts.length} Items`}
                     </span>
                   </div>
                 </div>
@@ -1398,7 +1459,11 @@ const ExpiryReturn = () => {
 
                     <input
                       type="text"
-                      placeholder="Search product or batch..."
+                      placeholder={
+                        expiryView === "Bills"
+                          ? "Search bill, company or product..."
+                          : "Search product or batch..."
+                      }
                       value={searchTerm}
                       onChange={(e) =>
                         setSearchTerm(
@@ -1419,303 +1484,171 @@ const ExpiryReturn = () => {
                     )}
                   </div>
 
+                  {expiryView === "Products" && (
+                    <select
+                      className="return-select"
+                      value={expiryFilter}
+                      onChange={(e) =>
+                        setExpiryFilter(
+                          e.target.value
+                        )
+                      }
+                    >
+                      <option value="All">
+                        All Expiry Windows
+                      </option>
+                      <option value="Expired">
+                        Expired Only
+                      </option>
+                      <option value="30">
+                        Expire in 30 Days
+                      </option>
+                      <option value="60">
+                        Expire in 60 Days
+                      </option>
+                    </select>
+                  )}
+
                   <select
                     className="return-select"
-                    value={expiryFilter}
-                    onChange={(e) =>
-                      setExpiryFilter(
-                        e.target.value
-                      )
-                    }
+                    value={expiryView}
+                    onChange={(e) => {
+                      setExpiryView(e.target.value);
+                      setSearchTerm("");
+                    }}
                   >
-                    <option value="All">
-                      All Expiry Windows
+                    <option value="Bills">
+                      Expired Bills
                     </option>
-
-                    <option value="Expired">
-                      Expired Only
-                    </option>
-
-                    <option value="30">
-                      Expire in 30 Days
-                    </option>
-
-                    <option value="60">
-                      Expire in 60 Days
-                    </option>
-                  </select>
-
-                  <select
-                    className="return-select"
-                    value={actionFilter}
-                    onChange={(e) =>
-                      setActionFilter(
-                        e.target.value
-                      )
-                    }
-                  >
-                    <option value="All">
-                      All Action Status
-                    </option>
-
-                    <option value="Pending">
-                      Pending Action
-                    </option>
-
-                    <option value="Returned">
-                      Returned
-                    </option>
-
-                    <option value="No Stock">
-                      No Stock
+                    <option value="Products">
+                      Expired Products
                     </option>
                   </select>
 
                 </div>
 
                 <div className="return-table-wrap">
-
-                  <table className="return-table">
-
-                    <thead>
-                      <tr>
-                        <th>Sl No.</th>
-                        <th>Product Name</th>
-                        <th>Batch</th>
-                        <th>Expiry Date</th>
-                        <th>Qty</th>
-                        <th>MRP</th>
-                        <th>Amount</th>
-                        <th>Status</th>
-                        <th>Action</th>
-                      </tr>
-                    </thead>
-
-                    <tbody>
-
-                      {loading ? (
+                  {expiryView === "Bills" ? (
+                    <table className="return-table">
+                      <thead>
                         <tr>
-                          <td
-                            colSpan="9"
-                            className="return-empty"
-                          >
-                            <div className="spinner-border spinner-border-sm text-success"></div>
-
-                            <span>
-                              Loading expiry stock...
-                            </span>
-                          </td>
+                          <th>Sl No.</th>
+                          <th>Bill Number</th>
+                          <th>Company Name</th>
+                          <th>Bill Date</th>
+                          <th>Items</th>
+                          <th>Return Qty</th>
+                          <th>Amount</th>
                         </tr>
-                      ) : filteredProducts.length >
-                        0 ? (
-                        filteredProducts.map(
-                          (product, index) => {
-                            const expiryInfo =
-                              getExpiryInfo(
-                                product
-                              );
-
-                            const productName =
-                              product.productName ||
-                              product.name ||
-                              "Unknown Product";
-
-                            const batch =
-                              product.batchNumber ||
-                              product.batch ||
-                              product.batchNo ||
-                              "—";
-
-                            const expiryDate =
-                              product.expiryDate ||
-                              product.expiry ||
-                              product.batchExpiry ||
-                              "—";
-
-                            const quantity =
-                              Number(
-                                product.quantity ??
-                                product.qty ??
-                                product.stockQuantity ??
-                                product.currentStock ??
-                                1
-                              );
-
-                            const mrp =
-                              Number(
-                                product.mrp ??
-                                product.rate ??
-                                0
-                              );
-
-                            const amount =
-                              quantity * mrp;
-
-                            const actionStatus =
-                              product.actionStatus;
-
+                      </thead>
+                      <tbody>
+                        {expiryBillsLoading ? (
+                          <tr>
+                            <td colSpan="7" className="return-empty">
+                              <div className="spinner-border spinner-border-sm text-success"></div>
+                              <span>Loading expiry bills...</span>
+                            </td>
+                          </tr>
+                        ) : filteredExpiryBills.length > 0 ? (
+                          filteredExpiryBills.map((bill, index) => (
+                            <tr key={bill.invoiceNumber}>
+                              <td>{index + 1}</td>
+                              <td><strong>{bill.invoiceNumber}</strong></td>
+                              <td>{bill.companyName}</td>
+                              <td>{formatDate(bill.returnDate)}</td>
+                              <td>{bill.items.length}</td>
+                              <td>{bill.quantity}</td>
+                              <td><strong>{formatCurrency(bill.amount)}</strong></td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan="7" className="return-empty">
+                              <i className="bi bi-receipt"></i>
+                              <strong>No expiry bills found</strong>
+                              <span>Try changing the search text.</span>
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  ) : (
+                    <table className="return-table">
+                      <thead>
+                        <tr>
+                          <th>Sl No.</th>
+                          <th>Product Name</th>
+                          <th>Batch</th>
+                          <th>Expiry Date</th>
+                          <th>Qty</th>
+                          <th>MRP</th>
+                          <th>Amount</th>
+                          <th>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {loading ? (
+                          <tr>
+                            <td colSpan="8" className="return-empty">
+                              <div className="spinner-border spinner-border-sm text-success"></div>
+                              <span>Loading expiry stock...</span>
+                            </td>
+                          </tr>
+                        ) : filteredProducts.length > 0 ? (
+                          filteredProducts.map((product, index) => {
+                            const expiryInfo = getExpiryInfo(product);
+                            const productName = product.productName || product.name || "Unknown Product";
+                            const batch = product.batchNumber || product.batch || product.batchNo || "—";
+                            const expiryDate = product.expiryDate || product.expiry || product.batchExpiry || "—";
+                            const quantity = Number(
+                              product.quantity ?? product.qty ?? product.stockQuantity ?? product.currentStock ?? 1
+                            );
+                            const mrp = Number(product.mrp ?? product.rate ?? 0);
                             return (
-                              <tr
-                                key={
-                                  product.id ||
-                                  product._id ||
-                                  product.stockId ||
-                                  `${productName}-${batch}-${index}`
-                                }
-                              >
-
-                                <td>
-                                  {index + 1}
-                                </td>
-
+                              <tr key={product.id || product._id || product.stockId || `${productName}-${batch}-${index}`}>
+                                <td>{index + 1}</td>
                                 <td>
                                   <div className="return-product">
-
                                     <div className="return-product-icon">
                                       <i className="bi bi-capsule"></i>
                                     </div>
-
                                     <div>
-                                      <strong>
-                                        {productName}
-                                      </strong>
-
-                                      {product.itemCode && (
-                                        <small>
-                                          {
-                                            product.itemCode
-                                          }
-                                        </small>
-                                      )}
+                                      <strong>{productName}</strong>
+                                      {product.itemCode && <small>{product.itemCode}</small>}
                                     </div>
-
                                   </div>
                                 </td>
-
+                                <td><strong>{batch}</strong></td>
                                 <td>
-                                  <strong>
-                                    {batch}
-                                  </strong>
-                                </td>
-
-                                <td>
-                                  <span
-                                    className={`return-badge ${getExpiryBadgeClass(
-                                      expiryInfo
-                                    )}`}
-                                  >
+                                  <span className={`return-badge ${getExpiryBadgeClass(expiryInfo)}`}>
                                     <i className="bi bi-calendar-event"></i>
-                                    {formatDate(
-                                      expiryDate
-                                    )}
+                                    {formatDate(expiryDate)}
                                   </span>
                                 </td>
-
+                                <td>{quantity}</td>
+                                <td>{formatCurrency(mrp)}</td>
+                                <td><strong>{formatCurrency(quantity * mrp)}</strong></td>
                                 <td>
-                                  {quantity}
-                                </td>
-
-                                <td>
-                                  {formatCurrency(
-                                    mrp
-                                  )}
-                                </td>
-
-                                <td>
-                                  <strong>
-                                    {formatCurrency(
-                                      amount
-                                    )}
-                                  </strong>
-                                </td>
-
-                                <td>
-                                  <span
-                                    className={`return-badge ${expiryInfo?.days <=
-                                        0
-                                        ? "expired"
-                                        : "upcoming"
-                                      }`}
-                                  >
+                                  <span className={`return-badge ${expiryInfo?.days <= 0 ? "expired" : "upcoming"}`}>
                                     <i className="bi bi-circle-fill"></i>
-
-                                    {
-                                      expiryInfo?.status
-                                    }
+                                    {expiryInfo?.status}
                                   </span>
                                 </td>
-
-                                <td>
-
-                                  {actionStatus ? (
-                                    <button
-                                      type="button"
-                                      className="return-action-btn"
-                                      onClick={() =>
-                                        openActionModal(
-                                          product
-                                        )
-                                      }
-                                    >
-                                      <span
-                                        className={`return-badge ${getActionBadgeClass(
-                                          actionStatus
-                                        )}`}
-                                      >
-                                        {
-                                          actionStatus
-                                        }
-                                      </span>
-
-                                      <i className="bi bi-pencil-square"></i>
-                                    </button>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      className="return-action-btn"
-                                      onClick={() =>
-                                        openActionModal(
-                                          product
-                                        )
-                                      }
-                                    >
-                                      <i className="bi bi-gear"></i>
-                                      {" "}
-                                      Select Action
-                                    </button>
-                                  )}
-
-                                </td>
-
                               </tr>
                             );
-                          }
-                        )
-                      ) : (
-                        <tr>
-                          <td
-                            colSpan="9"
-                            className="return-empty"
-                          >
-                            <i className="bi bi-box-seam"></i>
-
-                            <strong>
-                              No expired or near-expiry
-                              items found
-                            </strong>
-
-                            <span>
-                              Try changing the search or
-                              expiry filters.
-                            </span>
-                          </td>
-                        </tr>
-                      )}
-
-                    </tbody>
-
-                  </table>
-
+                          })
+                        ) : (
+                          <tr>
+                            <td colSpan="8" className="return-empty">
+                              <i className="bi bi-box-seam"></i>
+                              <strong>No expired or near-expiry items found</strong>
+                              <span>Try changing the search or expiry filters.</span>
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  )}
                 </div>
 
               </section>
