@@ -48,6 +48,11 @@ export default function ProductLedger({ product, entries, onClose, onOpenInvoice
 
     if (!product) return null;
 
+    const formatQuantity = (quantity) => {
+        if (quantity === null || quantity === undefined) return "-";
+        return Number(quantity).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    };
+
     const inwardQuantity = entries
         .filter((entry) => entry.type === "inward")
         .reduce((sum, entry) => sum + entry.quantity, 0);
@@ -79,8 +84,8 @@ export default function ProductLedger({ product, entries, onClose, onOpenInvoice
                 </div>
 
                 <div className="product-ledger-summary">
-                    <span><strong>Inward:</strong> {inwardQuantity}</span>
-                    <span><strong>Outward:</strong> {outwardQuantity}</span>
+                    <span><strong>Inward:</strong> {formatQuantity(inwardQuantity)}</span>
+                    <span><strong>Outward:</strong> {formatQuantity(outwardQuantity)}</span>
                     <span><strong>Entries:</strong> {entries.length}</span>
                     <span><strong>Balance:</strong> {balanceQuantity}</span>
                 </div>
@@ -116,10 +121,10 @@ export default function ProductLedger({ product, entries, onClose, onOpenInvoice
                                             <td>{entry.party || "-"}</td>
                                             <td>{entry.batch || "-"}</td>
                                             <td className="font-semibold text-emerald-700 text-center">
-                                                {entry.type === "inward" ? entry.quantity : "-"}
+                                                {entry.type === "inward" ? formatQuantity(entry.quantity) : "-"}
                                             </td>
                                             <td className="font-semibold text-orange-700 text-center">
-                                                {entry.type === "outward" ? entry.quantity : "-"}
+                                                {entry.type === "outward" ? formatQuantity(entry.quantity) : "-"}
                                             </td>
                                         </tr>
                                     ))}

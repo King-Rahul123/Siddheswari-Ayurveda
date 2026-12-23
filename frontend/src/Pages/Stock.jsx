@@ -67,6 +67,7 @@ export default function Stock() {
     const [statusFilter, setStatusFilter] = useState("all"); // "all" | "inStock" | "lowStock" | "outOfStock"
     const [sales, setSales] = useState([]);
     const [salesReturns, setSalesReturns] = useState([]);
+    const [expiryReturns, setExpiryReturns] = useState([]);
     const [salesReturnsLoading, setSalesReturnsLoading] = useState(true);
     const [salesReturnsError, setSalesReturnsError] = useState("");
     const [purchases, setPurchases] = useState([]);
@@ -128,6 +129,22 @@ export default function Stock() {
             })
             .finally(() => {
                 if (isMounted) setSalesReturnsLoading(false);
+            });
+        apiFetch("/expiry-return")
+            .then(async (response) => {
+                if (!response.ok) {
+                    throw new Error(`Failed to load expiry returns (${response.status}).`);
+                }
+                const data = await response.json();
+                if (!Array.isArray(data)) {
+                    throw new Error("The expiry returns response has an invalid format.");
+                }
+                if (isMounted) setExpiryReturns(data);
+            })
+            .catch((error) => {
+                if (!isMounted) return;
+                console.error("Product ledger expiry return loading error:", error);
+                toast.error(error.message || "Expiry return data could not be loaded.");
             });
         const unsubPurchases = subscribePurchases((data) => {
             if (isMounted) setPurchases(Array.isArray(data) ? data : []);
@@ -262,7 +279,7 @@ export default function Stock() {
                     record: purchase,
                 }))
         ),
-        ...(sales || []).filter((sale) => !isProcessedReturn(sale)).flatMap((sale) =>
+        ...(sales || []).flatMap((sale) =>
             // String(sale.customerName || sale.customer || "").trim().toLowerCase() === "short products"
             //     ? []
             //     : 
@@ -285,6 +302,49 @@ export default function Stock() {
                     record: sale,
                 }))
         ),
+        ...(salesReturns || [])
+            .filter((salesReturn) => String(salesReturn.status || "").toLowerCase() === "processed")
+            .flatMap((salesReturn) =>
+                (salesReturn.items || [])
+                    .filter((item) => {
+                        const itemCode = String(item.itemCode || item.productId || "").trim().toLowerCase();
+                        const productCode = String(selectedProduct.code || "").trim().toLowerCase();
+                        const itemName = String(item.productName || item.product || "").trim().toLowerCase();
+                        return (productCode && productCode !== "-" && itemCode === productCode) || itemName === selectedProduct.product.toLowerCase();
+                    })
+                    .map((item, index) => ({
+                        id: `sales-return-${salesReturn.returnId || salesReturn._id}-${index}`,
+                        type: "inward",
+                        sourceType: "sales-return",
+                        date: salesReturn.returnDate || salesReturn.createdAt || "-",
+                        billNumber: salesReturn.returnId || salesReturn.billNumber || "-",
+                        party: salesReturn.customerName || "-",
+                        batch: item.batch || "-",
+                        quantity: toFiniteNumber(item.qty),
+                        item,
+                        record: salesReturn,
+                    }))
+            ),
+        ...(expiryReturns || [])
+            .filter((expiryReturn) => String(expiryReturn.actionStatus || "").trim())
+            .filter((expiryReturn) => {
+                const itemCode = String(expiryReturn.itemCode || "").trim().toLowerCase();
+                const productCode = String(selectedProduct.code || "").trim().toLowerCase();
+                const itemName = String(expiryReturn.productName || "").trim().toLowerCase();
+                return (productCode && productCode !== "-" && itemCode === productCode) || itemName === selectedProduct.product.toLowerCase();
+            })
+            .map((expiryReturn) => ({
+                id: `expiry-return-${expiryReturn.returnId || expiryReturn._id}`,
+                type: "outward",
+                sourceType: "expiry-return",
+                date: expiryReturn.returnDate || expiryReturn.actionDate || "-",
+                billNumber: expiryReturn.invoiceNumber || expiryReturn.returnId || "-",
+                party: expiryReturn.companyName || expiryReturn.actionStatus || "-",
+                batch: expiryReturn.batch || "-",
+                quantity: toFiniteNumber(expiryReturn.qty),
+                item: expiryReturn,
+                record: { ...expiryReturn, items: [expiryReturn] },
+            })),
     ].sort((a, b) => {
         const dateOrder = getDateKey(b.date).localeCompare(getDateKey(a.date));
         return dateOrder || String(b.date).localeCompare(String(a.date));

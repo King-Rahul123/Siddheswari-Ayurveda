@@ -7,14 +7,70 @@ import "../CSS/Settings.css";
 
 const settingsSections = [
 	{ id: "profile", label: "My profile", icon: "bi-person-circle" },
+	{ id: "firm", label: "Firm details", icon: "bi-building" },
 	{ id: "security", label: "Security", icon: "bi-shield-lock" },
 	{ id: "data", label: "Database", icon: "bi-database" },
 ];
 
+const emptyFirmDetails = {
+	firmName: "",
+	address: "",
+	gstNumber: "",
+	foodLicenseNumber: "",
+	foodLicenseImage: "",
+	tradeLicenseNumber: "",
+	tradeLicenseImage: "",
+	firmImage: "",
+};
+
 const showSettingsError = (message) => toast.error(message, { position: "top-center" });
+
+function SettingsImageField({ title, preview, selectedFile, onChange, onRemove, disabled }) {
+	return (
+		<div className="settings-firm-image-card">
+			<div className="settings-firm-image-preview">
+				{preview ? (
+					<img src={preview} alt={title} />
+				) : (
+					<i className="bi bi-image" aria-hidden="true"></i>
+				)}
+			</div>
+			<div className="settings-firm-image-copy">
+				<strong>{title}</strong>
+				<p>Upload a JPEG, PNG, or WebP image up to 2 MB.</p>
+				<label className="settings-secondary-btn settings-image-upload">
+					<i className="bi bi-upload" aria-hidden="true"></i>
+					{selectedFile ? "Choose another image" : "Choose image"}
+					<input
+						type="file"
+						accept="image/jpeg,image/png,image/webp"
+						onChange={onChange}
+						disabled={disabled}
+					/>
+				</label>
+				{(preview || selectedFile) && (
+					<button
+						type="button"
+						className="settings-image-remove"
+						onClick={onRemove}
+						disabled={disabled}
+						aria-label={`Remove ${title.toLowerCase()}`}
+					><i className="bi bi-trash"></i>
+					</button>
+				)}
+			</div>
+		</div>
+	);
+}
 
 export default function Settings({ show, onClose }) {
 	const [activeSection, setActiveSection] = useState("profile");
+	const [firmDetails, setFirmDetails] = useState(emptyFirmDetails);
+	const [imageFiles, setImageFiles] = useState({});
+	const [imagePreviews, setImagePreviews] = useState({});
+	const [imagesToRemove, setImagesToRemove] = useState({});
+	const [loadingFirmDetails, setLoadingFirmDetails] = useState(true);
+	const [savingFirmDetails, setSavingFirmDetails] = useState(false);
 	const [passwordForm, setPasswordForm] = useState({
 		currentPassword: "",
 		newPassword: "",
@@ -51,11 +107,122 @@ export default function Settings({ show, onClose }) {
 		return () => document.removeEventListener("keydown", handleKeyDown);
 	}, [show, onClose, importLocked]);
 
+	useEffect(() => {
+		if (!show || !loadingFirmDetails) return undefined;
+		let active = true;
+		apiFetch("/settings/firm")
+			.then(async (response) => {
+				const result = await response.json();
+				if (!response.ok) {
+					throw new Error(result.message || "Failed to load firm details");
+				}
+				if (active) {
+					setFirmDetails({ ...emptyFirmDetails, ...result });
+					setImagePreviews({
+						firmImage: result.firmImage || "",
+						foodLicenseImage: result.foodLicenseImage || "",
+						tradeLicenseImage: result.tradeLicenseImage || "",
+					});
+				}
+			})
+			.catch((error) => {
+				console.error("Firm details load error:", error);
+				if (active) showSettingsError(error.message || "Failed to load firm details");
+			})
+			.finally(() => {
+				if (active) setLoadingFirmDetails(false);
+			});
+		return () => {
+			active = false;
+		};
+	}, [show, loadingFirmDetails]);
+
 	if (!show) return null;
 
 	const updatePasswordField = (event) => {
 		const { name, value } = event.target;
 		setPasswordForm((form) => ({ ...form, [name]: value }));
+	};
+
+	const updateFirmField = (event) => {
+		const { name, value } = event.target;
+		setFirmDetails((details) => ({ ...details, [name]: value }));
+	};
+
+	const handleImageChange = (event, imageField) => {
+		const file = event.target.files?.[0] || null;
+		if (!file) return;
+		if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+			showSettingsError("Choose a JPEG, PNG, or WebP image");
+			event.target.value = "";
+			return;
+		}
+		if (file.size > 2 * 1024 * 1024) {
+			showSettingsError("Each image must be 2 MB or smaller");
+			event.target.value = "";
+			return;
+		}
+
+		setImageFiles((files) => ({ ...files, [imageField]: file }));
+		setImagesToRemove((images) => ({ ...images, [imageField]: false }));
+		event.target.value = "";
+		const reader = new FileReader();
+		reader.onload = () =>
+			setImagePreviews((previews) => ({
+				...previews,
+				[imageField]: String(reader.result || ""),
+			}));
+		reader.onerror = () => showSettingsError("Unable to preview the selected image");
+		reader.readAsDataURL(file);
+	};
+
+	const removeImage = (imageField) => {
+		setImageFiles((files) => ({ ...files, [imageField]: null }));
+		setImagesToRemove((images) => ({ ...images, [imageField]: true }));
+		setImagePreviews((previews) => ({ ...previews, [imageField]: "" }));
+	};
+
+	const handleFirmDetailsSubmit = async (event) => {
+		event.preventDefault();
+		setSavingFirmDetails(true);
+		try {
+			const formData = new FormData();
+			["firmName", "address", "gstNumber", "foodLicenseNumber", "tradeLicenseNumber"]
+				.forEach((field) => formData.append(field, firmDetails[field] || ""));
+			Object.entries(imageFiles).forEach(([field, file]) => {
+				if (file) formData.append(field, file);
+			});
+			Object.entries(imagesToRemove).forEach(([field, shouldRemove]) => {
+				if (shouldRemove) {
+					const removeField = `remove${field[0].toUpperCase()}${field.slice(1)}`;
+					formData.append(removeField, "true");
+				}
+			});
+
+			const response = await apiFetch("/settings/firm", {
+				method: "PUT",
+				body: formData,
+			});
+			const result = await response.json();
+			if (!response.ok) {
+				throw new Error(result.message || "Failed to save firm details");
+			}
+
+			setFirmDetails({ ...emptyFirmDetails, ...result });
+			setImagePreviews({
+				firmImage: result.firmImage || "",
+				foodLicenseImage: result.foodLicenseImage || "",
+				tradeLicenseImage: result.tradeLicenseImage || "",
+			});
+			setImageFiles({});
+			setImagesToRemove({});
+			toast.success("Firm details saved");
+		} catch (error) {
+			console.error("Firm details save error:", error);
+			showSettingsError(error.message || "Failed to save firm details");
+		} finally {
+			setSavingFirmDetails(false);
+		}
 	};
 
 	const handlePasswordSubmit = async (event) => {
@@ -293,7 +460,11 @@ export default function Settings({ show, onClose }) {
 				<div className="settings-layout">
 					<nav className="settings-nav" aria-label="Settings sections">
 						<p className="settings-nav-label">
-							{activeSection === "data" ? "DATA MANAGEMENT" : "ACCOUNT"}
+							{activeSection === "data"
+								? "DATA MANAGEMENT"
+								: activeSection === "firm"
+									? "BUSINESS"
+									: "ACCOUNT"}
 						</p>
 						{settingsSections.map((section) => (
 							<button
@@ -374,6 +545,128 @@ export default function Settings({ show, onClose }) {
 										to update your password.
 									</span>
 								</div>
+							</>
+						) : activeSection === "firm" ? (
+							<>
+								<div className="settings-section-heading">
+									<div>
+										<p className="settings-kicker">BUSINESS INFORMATION</p>
+										<h3>Firm details</h3>
+										<p className="settings-subtitle">
+											Manage your firm identity and registration details.
+										</p>
+									</div>
+									<div className="settings-security-icon">
+										<i className="bi bi-building" aria-hidden="true"></i>
+									</div>
+								</div>
+
+								<form className="settings-firm-form" onSubmit={handleFirmDetailsSubmit}>
+									<div className="flex gap-2 f">
+										<SettingsImageField
+											title="Firm picture"
+											preview={imagePreviews.firmImage}
+											selectedFile={imageFiles.firmImage}
+											onChange={(event) => handleImageChange(event, "firmImage")}
+											onRemove={() => removeImage("firmImage")}
+											disabled={savingFirmDetails}
+										/>
+										<SettingsImageField
+											title="Food licence image"
+											preview={imagePreviews.foodLicenseImage}
+											selectedFile={imageFiles.foodLicenseImage}
+											onChange={(event) => handleImageChange(event, "foodLicenseImage")}
+											onRemove={() => removeImage("foodLicenseImage")}
+											disabled={savingFirmDetails}
+										/>
+										<SettingsImageField
+											title="Trade licence image"
+											preview={imagePreviews.tradeLicenseImage}
+											selectedFile={imageFiles.tradeLicenseImage}
+											onChange={(event) => handleImageChange(event, "tradeLicenseImage")}
+											onRemove={() => removeImage("tradeLicenseImage")}
+											disabled={savingFirmDetails}
+										/>
+									</div>
+
+									<div className="settings-firm-fields">
+										<label className="settings-field">
+											<span>Firm name</span>
+											<div className="settings-input-wrap">
+												<i className="bi bi-building" aria-hidden="true"></i>
+												<input
+													name="firmName"
+													value={firmDetails.firmName}
+													onChange={updateFirmField}
+													placeholder="Enter firm name"
+												/>
+											</div>
+										</label>
+										<label className="settings-field">
+											<span>GST number</span>
+											<div className="settings-input-wrap">
+												<i className="bi bi-receipt" aria-hidden="true"></i>
+												<input
+													name="gstNumber"
+													value={firmDetails.gstNumber}
+													onChange={updateFirmField}
+													placeholder="Enter GST number"
+												/>
+											</div>
+										</label>
+										<label className="settings-field">
+											<span>Food licence number</span>
+											<div className="settings-input-wrap">
+												<i className="bi bi-patch-check" aria-hidden="true"></i>
+												<input
+													name="foodLicenseNumber"
+													value={firmDetails.foodLicenseNumber}
+													onChange={updateFirmField}
+													placeholder="Enter food licence number"
+												/>
+											</div>
+										</label>
+										<label className="settings-field">
+											<span>Trade licence number</span>
+											<div className="settings-input-wrap">
+												<i className="bi bi-file-earmark-text" aria-hidden="true"></i>
+												<input
+													name="tradeLicenseNumber"
+													value={firmDetails.tradeLicenseNumber}
+													onChange={updateFirmField}
+													placeholder="Enter trade licence number"
+												/>
+											</div>
+										</label>
+										<label className="settings-field settings-firm-address">
+											<span>Firm address</span>
+											<div className="settings-input-wrap">
+												<i className="bi bi-geo-alt" aria-hidden="true"></i>
+												<input
+													name="address"
+													value={firmDetails.address}
+													onChange={updateFirmField}
+													placeholder="Enter firm address"
+												/>
+											</div>
+										</label>
+									</div>
+
+									<div className="settings-form-actions">
+										<button
+											type="submit"
+											className="settings-primary-btn"
+											disabled={savingFirmDetails || loadingFirmDetails}
+										>
+											<i className="bi bi-check2-circle" aria-hidden="true"></i>
+											{loadingFirmDetails
+												? "Loading..."
+												: savingFirmDetails
+													? "Saving..."
+													: "Save firm details"}
+										</button>
+									</div>
+								</form>
 							</>
 						) : activeSection === "security" ? (
 							<>

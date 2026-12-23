@@ -30,6 +30,8 @@ export default function ProductInvoicePreview({
     if (!entry) return null;
 
     const isInward = entry.type === "inward";
+    const isSalesReturn = entry.sourceType === "sales-return";
+    const isExpiryReturn = entry.sourceType === "expiry-return";
     const record = entry.record || {};
 
     // Get all products from the original invoice
@@ -55,7 +57,13 @@ export default function ProductInvoicePreview({
         record.date ||
         "-";
 
-    const partyLabel = isInward ? "Supplier" : "Customer";
+    const partyLabel = isExpiryReturn
+        ? "Company"
+        : isSalesReturn
+            ? "Customer"
+            : isInward
+                ? "Supplier"
+                : "Customer";
 
     const party = isInward
         ? record.supplier ||
@@ -131,9 +139,13 @@ export default function ProductInvoicePreview({
                 <div className="product-ledger-header">
                     <div>
                         <h3 id="product-invoice-title">
-                            {isInward
-                                ? "Purchase Invoice"
-                                : "Sales Invoice"}
+                            {isExpiryReturn
+                                ? "Expiry Return"
+                                : isSalesReturn
+                                    ? "Sales Return"
+                                    : isInward
+                                        ? "Purchase Invoice"
+                                        : "Sales Invoice"}
                         </h3>
                         <p>Invoice Number: {invoiceNumber}</p>
                     </div>
