@@ -45,28 +45,28 @@ seedAdmin();
 
 // Serve static uploaded remedies images
 const path = require("path");
-const fs = require("fs");
-const remediesUploadCandidates = [
-  process.env.REMEDIES_UPLOAD_DIR,
-  "D:/Mongodb_Siddheswari/Remedies",
-  path.join(__dirname, "uploads", "remedies"),
-].filter(Boolean);
-
-const resolveRemediesUploadDir = () => {
-  for (const dir of remediesUploadCandidates) {
-    try {
-      fs.mkdirSync(dir, { recursive: true });
-      return dir;
-    } catch (err) {
-      console.warn(`Unable to use remedies static dir: ${dir}`, err.message);
-    }
-  }
-  throw new Error("No valid remedies static directory is available");
-};
-
-const remediesUploadDir = resolveRemediesUploadDir();
+const resolveUploadDir = require("./utils/resolveUploadDir");
+const remediesUploadDir = resolveUploadDir(
+  [
+    process.env.REMEDIES_UPLOAD_DIR,
+    "D:/Mongodb_Siddheswari/Remedies",
+    path.join(__dirname, "uploads", "remedies"),
+  ],
+  "remedies static"
+);
 console.log("Remedies upload directory:", remediesUploadDir);
 app.use("/remedies-images", express.static(remediesUploadDir));
+
+const offersUploadDir = resolveUploadDir(
+  [
+    process.env.OFFERS_UPLOAD_DIR,
+    "D:/Mongodb_Siddheswari/Offers",
+    path.join(__dirname, "uploads", "offers"),
+  ],
+  "offers static"
+);
+console.log("Offers upload directory:", offersUploadDir);
+app.use("/offers-images", express.static(offersUploadDir));
 
 // Routes
 app.use("/api/auth", require("./routes/authRoutes"));
@@ -83,6 +83,7 @@ app.use("/api/sales", require("./routes/saleRoutes"));
 app.use("/api/expiry-return", require("./routes/expiryReturnRoutes"));
 app.use("/api/analytics", require("./routes/analyticsRoutes"));
 app.use("/api/remedies", require("./routes/remedyRoutes"));
+app.use("/api/offers", require("./routes/offerRoutes"));
 app.use("/api/database", require("./routes/databaseRoutes"));
 
 app.get("/", (req, res) => {

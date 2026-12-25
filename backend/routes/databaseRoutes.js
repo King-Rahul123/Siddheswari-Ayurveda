@@ -16,6 +16,7 @@ const COLLECTIONS = new Set([
   "customers",
   "doctors",
   "expiryreturn",
+  "offers",
   "patients",
   "products",
   "purchases",

@@ -383,6 +383,8 @@
 .offer-meta {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   color: #2e7d32;
   font-size: 12px;
@@ -391,6 +393,37 @@
 
 .offer-meta i {
   font-size: 14px;
+}
+
+.offer-delete-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  background: #fef2f2;
+  color: #dc2626;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.offer-delete-btn:hover:not(:disabled) {
+  background: #fee2e2;
+  border-color: #fca5a5;
+}
+
+.offer-delete-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.offer-submit-btn:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+  transform: none;
 }
 
 .offer-header-icon {

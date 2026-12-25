@@ -1,0 +1,577 @@
+/* ========================================================
+   Offer Scratch Card & Winner Celebration Modal
+   ======================================================== */
+
+.osm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000010;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: radial-gradient(
+      circle at 50% 35%,
+      rgba(242, 193, 78, 0.22),
+      rgba(6, 26, 20, 0.88) 70%
+    );
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  overflow-y: auto;
+  animation: osmOverlayIn 0.3s ease both;
+}
+
+.osm-confetti-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 1000015;
+}
+
+.osm-modal {
+  position: relative;
+  z-index: 1000012;
+  width: min(560px, 100%);
+  max-height: calc(100vh - 36px);
+  overflow-y: auto;
+  padding: 24px 24px 24px;
+  border-radius: 28px;
+  border: 2px solid rgba(242, 193, 78, 0.72);
+  background: linear-gradient(155deg, #fffef8 0%, #fff7df 52%, #f5e6bf 100%);
+  box-shadow:
+    0 32px 85px rgba(0, 0, 0, 0.48),
+    0 0 55px rgba(242, 193, 78, 0.28);
+  animation: osmModalPop 0.48s cubic-bezier(0.18, 1.32, 0.36, 1) both;
+}
+
+.osm-modal.is-revealed {
+  animation: osmModalCelebrate 0.65s cubic-bezier(0.18, 1.38, 0.38, 1) both;
+  box-shadow:
+    0 36px 95px rgba(0, 0, 0, 0.5),
+    0 0 75px rgba(242, 193, 78, 0.55);
+}
+
+.osm-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 5;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid rgba(181, 137, 31, 0.35);
+  background: rgba(255, 255, 255, 0.9);
+  color: #0a2e23;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.25s ease, background 0.2s ease, color 0.2s ease;
+}
+
+.osm-close:hover {
+  background: #b5891f;
+  color: #fff;
+  transform: rotate(90deg) scale(1.06);
+}
+
+/* ---------- Santa Guide Header ---------- */
+.osm-santa-guide {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+  padding-right: 34px;
+}
+
+.osm-santa-avatar {
+  width: 68px;
+  height: 68px;
+  flex-shrink: 0;
+  animation: osmSantaBounce 2.2s ease-in-out infinite;
+}
+
+.osm-santa-guide.is-celebrating .osm-santa-avatar {
+  animation: osmSantaJump 0.7s ease-in-out 2;
+}
+
+.osm-santa-avatar svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: drop-shadow(0 6px 12px rgba(10, 46, 35, 0.2));
+}
+
+.osm-santa-wave {
+  transform-box: fill-box;
+  transform-origin: bottom left;
+  animation: osmWave 0.65s ease-in-out infinite alternate;
+}
+
+.osm-santa-speech {
+  position: relative;
+  flex: 1;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1.5px solid rgba(212, 175, 55, 0.55);
+  box-shadow: 0 8px 20px rgba(10, 46, 35, 0.08);
+}
+
+.osm-santa-speech::before {
+  content: "";
+  position: absolute;
+  left: -8px;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  background: #ffffff;
+  border-left: 1.5px solid rgba(212, 175, 55, 0.55);
+  border-bottom: 1.5px solid rgba(212, 175, 55, 0.55);
+  transform: translateY(-50%) rotate(45deg);
+}
+
+.osm-speech-tag {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #a5151c;
+  margin-bottom: 2px;
+}
+
+.osm-santa-speech p {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #153c2f;
+}
+
+/* ---------- Winner Celebration Banner ---------- */
+.osm-win-banner {
+  margin-bottom: 12px;
+  text-align: center;
+  animation: osmBannerPop 0.55s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.osm-win-banner span {
+  display: inline-block;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #a5151c, #d7262b);
+  border: 1.5px solid #ffd700;
+  color: #fff8dc;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  box-shadow: 0 8px 20px rgba(165, 21, 28, 0.35);
+}
+
+/* ---------- Scratch Card Stage ---------- */
+.osm-scratch-stage {
+  position: relative;
+  width: 100%;
+  min-height: 250px;
+  height: clamp(230px, 42vw, 310px);
+  border-radius: 20px;
+  overflow: hidden;
+  border: 3px solid #d4af37;
+  background: linear-gradient(145deg, #0b3629, #155642);
+  box-shadow:
+    inset 0 0 24px rgba(0, 0, 0, 0.35),
+    0 14px 32px rgba(10, 46, 35, 0.25);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.osm-scratch-stage.is-revealed {
+  border-color: #ffd700;
+  box-shadow:
+    0 0 38px rgba(242, 193, 78, 0.6),
+    0 18px 36px rgba(10, 46, 35, 0.3);
+  animation: osmStageWinPulse 0.8s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.osm-sunburst {
+  position: absolute;
+  inset: -60%;
+  z-index: 0;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 224, 130, 0.2) 0deg 12deg,
+    transparent 12deg 24deg
+  );
+  animation: osmRotateSun 14s linear infinite;
+  pointer-events: none;
+}
+
+.osm-underneath {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+}
+
+.osm-offer-poster-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  overflow: hidden;
+  background: rgba(5, 24, 18, 0.72);
+}
+
+.osm-offer-poster {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.osm-scratch-stage.is-revealed .osm-offer-poster {
+  animation: osmOfferRevealZoom 0.65s cubic-bezier(0.18, 1.35, 0.38, 1) both;
+}
+
+.osm-poster-discount {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ffd700, #e6a817);
+  color: #1f1404;
+  font-size: 12px;
+  font-weight: 900;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+}
+
+.osm-offer-fallback-art {
+  width: 100%;
+  height: 100%;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px;
+  text-align: center;
+  color: #fff8e1;
+  background: radial-gradient(circle at center, rgba(242, 193, 78, 0.28), transparent 72%);
+}
+
+.osm-offer-fallback-art i {
+  font-size: 2.6rem;
+  color: #ffd700;
+}
+
+.osm-fallback-discount {
+  font-size: clamp(1.8rem, 5vw, 2.5rem);
+  font-weight: 900;
+  color: #ffe58f;
+  line-height: 1.1;
+}
+
+.osm-offer-fallback-art strong {
+  font-size: 1.15rem;
+  color: #ffffff;
+}
+
+/* ---------- Scratchable Canvas Layer ---------- */
+.osm-scratch-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+  transition: opacity 0.45s ease, transform 0.45s ease;
+}
+
+.osm-scratch-canvas:active {
+  cursor: grabbing;
+}
+
+.osm-scratch-canvas.is-faded {
+  opacity: 0;
+  transform: scale(1.08);
+  pointer-events: none;
+}
+
+/* Animated coin hint sliding over card before scratching */
+.osm-hand-hint {
+  position: absolute;
+  left: 16%;
+  top: 66%;
+  z-index: 4;
+  pointer-events: none;
+  animation: osmScratchHint 2.1s ease-in-out infinite;
+}
+
+.osm-coin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  font-size: 22px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.32);
+}
+
+/* ---------- Scratch Progress Footer ---------- */
+.osm-scratch-footer {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.osm-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.osm-progress-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #2c4a3e;
+  text-align: center;
+}
+
+.osm-progress-bar {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(15, 76, 58, 0.14);
+  overflow: hidden;
+}
+
+.osm-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #b5891f, #f2c14e, #1f8f52);
+  transition: width 0.18s ease;
+}
+
+.osm-instant-btn {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 18px;
+  border-radius: 999px;
+  border: 1.5px solid #b5891f;
+  background: #fff9e6;
+  color: #7a5a17;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+
+.osm-instant-btn:hover {
+  transform: translateY(-1px);
+  background: #ffeeb8;
+}
+
+/* ---------- Revealed Details & Action Buttons ---------- */
+.osm-revealed-details {
+  margin-top: 16px;
+  text-align: center;
+  animation: osmDetailsUp 0.5s ease both;
+}
+
+.osm-revealed-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.osm-revealed-header h2 {
+  margin: 0;
+  font-family: "Cinzel", Georgia, serif;
+  font-size: clamp(1.2rem, 3.6vw, 1.55rem);
+  color: #0f4c3a;
+}
+
+.osm-discount-pill {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #0f4c3a, #1f8f52);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.osm-revealed-desc {
+  margin: 0 0 10px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #2d463e;
+}
+
+.osm-revealed-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #6b4f12;
+}
+
+.osm-revealed-meta i {
+  color: #1f8f52;
+}
+
+.osm-revealed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.osm-btn-book {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 24px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #0f4c3a, #1f8f52);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 10px 24px rgba(15, 76, 58, 0.3);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.osm-btn-book:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 28px rgba(15, 76, 58, 0.38);
+}
+
+.osm-btn-close-secondary {
+  padding: 11px 20px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(15, 76, 58, 0.28);
+  background: rgba(255, 255, 255, 0.85);
+  color: #0f4c3a;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.osm-btn-close-secondary:hover {
+  background: #ffffff;
+}
+
+/* ---------- Animations ---------- */
+@keyframes osmOverlayIn {
+  from { opacity: 0; }
+}
+
+@keyframes osmModalPop {
+  from { opacity: 0; transform: scale(0.82) translateY(20px); }
+}
+
+@keyframes osmModalCelebrate {
+  0% { transform: scale(0.97); }
+  45% { transform: scale(1.03); }
+  100% { transform: scale(1); }
+}
+
+@keyframes osmStageWinPulse {
+  0% { transform: scale(0.94); }
+  50% { transform: scale(1.04) rotate(-0.8deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+
+@keyframes osmOfferRevealZoom {
+  0% { opacity: 0.4; transform: scale(0.75); }
+  65% { opacity: 1; transform: scale(1.04); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes osmRotateSun {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes osmBannerPop {
+  from { opacity: 0; transform: scale(0.6) translateY(8px); }
+}
+
+@keyframes osmDetailsUp {
+  from { opacity: 0; transform: translateY(12px); }
+}
+
+@keyframes osmSantaBounce {
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes osmSantaJump {
+  0%, 100% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(-10px) scale(1.08); }
+}
+
+@keyframes osmWave {
+  to { transform: rotate(-18deg); }
+}
+
+@keyframes osmScratchHint {
+  0% { transform: translate(0, 0) rotate(-10deg); opacity: 0; }
+  20% { opacity: 1; }
+  55% { transform: translate(150px, -65px) rotate(12deg); opacity: 1; }
+  85% { transform: translate(230px, -18px) rotate(-6deg); opacity: 0.85; }
+  100% { transform: translate(240px, -18px); opacity: 0; }
+}
+
+@media (max-width: 540px) {
+  .osm-modal {
+    padding: 18px 16px 20px;
+  }
+
+  .osm-santa-avatar {
+    width: 56px;
+    height: 56px;
+  }
+
+  .osm-santa-speech p {
+    font-size: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .osm-overlay,
+  .osm-modal,
+  .osm-santa-avatar,
+  .osm-santa-wave,
+  .osm-sunburst,
+  .osm-hand-hint,
+  .osm-win-banner,
+  .osm-revealed-details {
+    animation: none !important;
+  }
+}
