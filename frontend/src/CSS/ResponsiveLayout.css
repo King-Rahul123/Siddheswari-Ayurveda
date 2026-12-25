@@ -1,0 +1,150 @@
+:root {
+  font-size: clamp(14px, calc(0.7vw + 9px), 18px);
+}
+
+html,
+body {
+  width: 100%;
+  min-height: 100%;
+  height: auto;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: hidden;
+}
+
+#root {
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+  height: auto;
+  overflow-x: clip;
+}
+
+img,
+picture,
+video,
+canvas {
+  max-width: 100%;
+}
+
+button,
+input,
+select,
+textarea {
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+.dashboard,
+.landing-layout,
+.remedies-page-layout,
+.checkout-page,
+.login-page {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.dashboard:not(.sale-invoice-dashboard) {
+  height: auto;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow: visible;
+}
+
+.dashboard-wrapper,
+.dashboard-content,
+.checkout-layout,
+.offer-layout,
+.offer-form,
+.shop-layout {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.dashboard-wrapper:not(.sale-invoice-wrapper) {
+  height: auto;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow: visible;
+}
+
+.dashboard-content:not(.sale-invoice-content) {
+  height: auto;
+  min-height: 0;
+  flex: 1 0 auto;
+  overflow-x: visible;
+  overflow-y: visible;
+}
+
+.dashboard-content > *,
+.checkout-layout > *,
+.offer-layout > *,
+.offer-form > * {
+  min-width: 0;
+}
+
+.dashboard-content .table-responsive,
+.dashboard-content .bulk-table,
+.dashboard-content .invoice-table-scroll {
+  max-width: 100%;
+  overscroll-behavior-x: contain;
+}
+
+.login-page {
+  height: auto;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow: visible;
+}
+
+@media (max-width: 1024px) {
+  .dashboard-wrapper {
+    width: 100%;
+    max-width: 100%;
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 768px) {
+  .dashboard-content .table-responsive,
+  .dashboard-content .bulk-table {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .offer-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .offer-layout {
+    gap: clamp(12px, 3vw, 20px);
+  }
+
+  .offer-panel-header {
+    padding: 14px 16px;
+  }
+}
+
+@media (max-width: 600px) {
+  :root {
+    font-size: clamp(14px, 3.5vw, 16px);
+  }
+
+  .dashboard-content .table-responsive > table,
+  .dashboard-content .bulk-table > table {
+    min-width: 640px;
+  }
+
+  .offer-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .login-page {
+    padding: 20px 12px;
+  }
+}

@@ -22,6 +22,21 @@ const normalizeSaleDate = (value) => {
   return Number.isNaN(date.getTime()) ? "" : date.toISOString().split("T")[0];
 };
 
+const INVOICE_ROW_COUNT = 35;
+const createEmptyItem = () => ({
+  itemCode: "",
+  productName: "",
+  hsn: "",
+  batch: "",
+  expiry: "",
+  qty: "",
+  mrp: "",
+  rate: "",
+  discount: "",
+  gst: "",
+  amount: 0,
+});
+
 export default function SaleInvoice() {
   const navigate = useNavigate();
   const { state } = useLocation();
@@ -73,29 +88,23 @@ export default function SaleInvoice() {
   const lastFocusedElement = useRef(null);
 
   const [items, setItems] = useState(() => {
+    let initialItems;
     if (Array.isArray(editingSale?.items) && editingSale.items.length > 0) {
-      return editingSale.items.map((item) => ({
+      initialItems = editingSale.items.map((item) => ({
         ...item,
         hsn: item.hsn || item.hsnCode || "",
         qty: item.qty ?? "",
         discount: item.discount ?? "",
         amount: Number(item.amount || 0),
       }));
+    } else {
+      initialItems = [];
     }
 
-    return [{
-      itemCode: "",
-      productName: "",
-      hsn: "",
-      batch: "",
-      expiry: "",
-      qty: "",
-      mrp: "",
-      rate: "",
-      discount: "",
-      gst: "",
-      amount: 0,
-    }];
+    return Array.from(
+      { length: Math.max(INVOICE_ROW_COUNT, initialItems.length) },
+      (_, index) => initialItems[index] || createEmptyItem()
+    );
   });
 
   useEffect(() => {
@@ -146,43 +155,33 @@ export default function SaleInvoice() {
     };
   }, []);
 
-  const addRow = () => {
-    setItems((prev) => [
-      ...prev,
-      {
-        itemCode: "",
-        productName: "",
-        hsn: "",
-        batch: "",
-        expiry: "",
-        qty: "",
-        mrp: "",
-        rate: "",
-        discount: "",
-        gst: "",
-        amount: 0,
-      },
-    ]);
+  const addRow = (startIndex = 0) => {
+    const emptyIndex = items.findIndex(
+      (item, index) => index >= startIndex && !item.productName
+    );
+    if (emptyIndex === -1) {
+      setToast({
+        show: true,
+        message: `An invoice can contain up to ${INVOICE_ROW_COUNT} products.`,
+        type: "error",
+      });
+      return;
+    }
+
+    setTimeout(() => {
+      const rows = invoiceRef.current?.querySelectorAll("tbody tr");
+      rows?.[emptyIndex]?.querySelector("input[name='productName']")?.focus();
+    }, 0);
   };
 
   const addRowAndFocusNext = (currentIndex) => {
     if (currentIndex === items.length - 1) {
-      setItems((prev) => [
-        ...prev,
-        {
-          itemCode: "",
-          productName: "",
-          hsn: "",
-          batch: "",
-          expiry: "",
-          qty: "",
-          mrp: "",
-          rate: "",
-          discount: "",
-          gst: "",
-          amount: 0,
-        },
-      ]);
+      setToast({
+        show: true,
+        message: `An invoice can contain up to ${INVOICE_ROW_COUNT} products.`,
+        type: "error",
+      });
+      return;
     }
 
     setTimeout(() => {
@@ -279,9 +278,15 @@ export default function SaleInvoice() {
   };
 
   const deleteRow = (index) => {
-    if (items.length === 1) return;
-    const updated = items.filter((_, i) => i !== index);
-    setItems(updated);
+    setItems((previousItems) =>
+      previousItems.map((item, rowIndex) =>
+        rowIndex === index ? createEmptyItem() : item
+      )
+    );
+    setTimeout(() => {
+      const rows = invoiceRef.current?.querySelectorAll("tbody tr");
+      rows?.[index]?.querySelector("input[name='productName']")?.focus();
+    }, 0);
   };
 
   const subTotal = items.reduce(
@@ -310,6 +315,13 @@ export default function SaleInvoice() {
   const grandTotal = subTotal - totalItemDiscount + gstAmount;
   const netAmount = Math.round(grandTotal);
   const roundOff = Number((netAmount - grandTotal).toFixed(2));
+  const activeItemsCount = items.filter(
+    (item) => (item.productName || "").trim() !== ""
+  ).length;
+  const totalQty = items.reduce(
+    (sum, item) => sum + Number(item.qty || 0),
+    0
+  );
   const todayDate = new Date().toISOString().split("T")[0];
   const validateInvoiceDate = () => {
     if (invoiceDate && invoiceDate > todayDate) {
@@ -341,16 +353,80 @@ export default function SaleInvoice() {
   };
 
   const handleEnterKey = (e) => {
+    if (
+      (e.key === "ArrowUp" || e.key === "ArrowDown") &&
+      !e.altKey &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.shiftKey
+    ) {
+      const currentRow = e.target.closest?.("tbody tr");
+      const rows = Array.from(
+        invoiceRef.current?.querySelectorAll("tbody tr") || []
+      );
+      const currentIndex = rows.indexOf(currentRow);
+      if (currentIndex !== -1) {
+        const direction = e.key === "ArrowDown" ? 1 : -1;
+        const filledRows = items
+          .map((item, index) =>
+            String(item.productName || "").trim() ? index : -1
+          )
+          .filter((index) => index !== -1);
+        const firstEmptyIndex = items.findIndex(
+          (item) => !String(item.productName || "").trim()
+        );
+        const currentIsFilled = filledRows.includes(currentIndex);
+        const directionalRows = filledRows.filter((index) =>
+          direction === 1 ? index > currentIndex : index < currentIndex
+        );
+
+        let targetIndex = null;
+        if (directionalRows.length > 0) {
+          targetIndex =
+            direction === 1
+              ? directionalRows[0]
+              : directionalRows[directionalRows.length - 1];
+        } else if (currentIsFilled && direction === 1) {
+          targetIndex = firstEmptyIndex === -1 ? null : firstEmptyIndex;
+        } else if (!currentIsFilled && filledRows.length > 0) {
+          targetIndex = filledRows.reduce((nearest, index) =>
+            Math.abs(index - currentIndex) < Math.abs(nearest - currentIndex)
+              ? index
+              : nearest
+          );
+        }
+
+        if (targetIndex !== null && targetIndex !== currentIndex) {
+          e.preventDefault();
+          setSelectedRow(targetIndex);
+          const targetRow = rows[targetIndex];
+          const fieldName = e.target.name;
+          const targetInput = fieldName
+            ? Array.from(targetRow.querySelectorAll("input")).find(
+                (input) => input.name === fieldName
+              )
+            : null;
+          (targetInput || targetRow.querySelector("input[name='productName']"))?.focus();
+          return;
+        }
+      }
+    }
+
+    if (e.key === "Delete") {
+      const row = e.target.closest?.("tbody tr");
+      const isEditingField = e.target.matches?.(
+        "input, textarea, select, [contenteditable='true']"
+      );
+      if (row && !isEditingField) {
+        e.preventDefault();
+        deleteRow(Array.from(row.parentElement.children).indexOf(row));
+        return;
+      }
+    }
+
     if (e.key === "+" || e.code === "NumpadAdd") {
       e.preventDefault();
-      addRow();
-
-      setTimeout(() => {
-        const rows = invoiceRef.current?.querySelectorAll(
-          "tbody tr input[name='productName']"
-        );
-        rows?.[rows.length - 1]?.focus();
-      }, 50);
+      addRow(selectedRow);
     }
   };
 
@@ -462,21 +538,9 @@ export default function SaleInvoice() {
       });
 
       // Reset items
-      setItems([
-        {
-          itemCode: "",
-          productName: "",
-          hsn: "",
-          batch: "",
-          expiry: "",
-          qty: "",
-          mrp: "",
-          rate: "",
-          discount: "",
-          gst: "",
-          amount: 0,
-        },
-      ]);
+      setItems(
+        Array.from({ length: INVOICE_ROW_COUNT }, () => createEmptyItem())
+      );
 
       setToast({
         show: true,
@@ -542,11 +606,11 @@ export default function SaleInvoice() {
   }, [showEndConfirmModal, items, customer, invoiceDate]);
 
   return (
-    <div className="dashboard">
+    <div className="dashboard sale-invoice-dashboard">
       <Sidebar />
 
-      <div className="dashboard-wrapper">
-        <main className="dashboard-content">
+      <div className="dashboard-wrapper sale-invoice-wrapper">
+        <main className="dashboard-content sale-invoice-content">
           {toast.show && (
             <div
               className={`invoice-toast ${toast.type === "error" ? "error" : ""
@@ -565,22 +629,34 @@ export default function SaleInvoice() {
           )}
 
           <div className="invoice-header">
-            <div className="flex items-center gap-3">
-              <i
-                className="bi bi-arrow-left bg-gray-500 py-1 px-2 text-white rounded-lg cursor-pointer"
+            <div className="invoice-title-group">
+              <button
+                type="button"
+                className="invoice-back-btn"
+                aria-label="Go back"
                 onClick={() => window.history.back()}
-              ></i>
-              <h2>
-                {isEditMode
-                  ? isStockIssueMode
-                    ? "Edit Stock Product Issue"
-                    : "Edit Sales Invoice"
-                  : isStockIssueMode
-                    ? "Stock Product Issue"
-                    : "Sales Invoice"}
-              </h2>
+              >
+                <i className="bi bi-arrow-left"></i>
+              </button>
+              <div>
+                {/* <span className="invoice-eyebrow">
+                  {isStockIssueMode ? "STOCK ISSUE" : "SALES"}
+                </span> */}
+                <h2>
+                  {isEditMode
+                    ? isStockIssueMode
+                      ? "Edit Stock Product Issue"
+                      : "Edit Sales Invoice"
+                    : isStockIssueMode
+                      ? "Stock Product Issue"
+                      : "Sales Invoice"}
+                </h2>
+                <p className="invoice-subtitle">
+                  {isEditMode ? "Review and update invoice details" : "Create a new customer invoice"}
+                </p>
+              </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="invoice-header-actions">
               <button
                 type="button"
                 className="print-btn"
@@ -604,264 +680,303 @@ export default function SaleInvoice() {
             onKeyDown={handleEnterKey}
           >
             <div className="invoice-info">
-              <input
-                type="text"
-                placeholder={isStockIssueMode ? "Invoice No" : "Sale ID"}
-                value={saleId}
-                readOnly
-              />
+              <label className="invoice-field">
+                <span>{isStockIssueMode ? "Invoice Number" : "Sale ID"}</span>
+                <input
+                  type="text"
+                  placeholder={isStockIssueMode ? "Invoice No" : "Sale ID"}
+                  value={saleId}
+                  readOnly
+                />
+              </label>
 
-              <input
-                autoFocus
-                ref={invoiceDateRef}
-                type="date"
-                min={isEditMode ? undefined : lastBillDate || undefined}
-                max={todayDate}
-                value={invoiceDate}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    if (!validateInvoiceDate()) return;
-                    const custInput = invoiceRef.current?.querySelector("input[placeholder='Customer Name']");
-                    custInput?.focus();
+              <label className="invoice-field">
+                <span>Invoice Date</span>
+                <input
+                  autoFocus
+                  ref={invoiceDateRef}
+                  type="date"
+                  min={isEditMode ? undefined : lastBillDate || undefined}
+                  max={todayDate}
+                  value={invoiceDate}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      if (!validateInvoiceDate()) return;
+                      const custInput = invoiceRef.current?.querySelector("input[placeholder='Customer Name']");
+                      custInput?.focus();
+                    }
+                  }}
+                  onChange={(e) => {
+                    setInvoiceDate(e.target.value);
+                  }}
+                />
+              </label>
+
+              <label className="invoice-field">
+                <span>Customer Name</span>
+                <input
+                  type="text"
+                  placeholder="Customer Name"
+                  value={customer.customerName}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      lastFocusedElement.current = e.target;
+                      setShowCustomerPopup(true);
+                    }
+                  }}
+                  onChange={(e) =>
+                    setCustomer({ ...customer, customerName: e.target.value })
                   }
-                }}
-                onChange={(e) => {
-                  setInvoiceDate(e.target.value);
-                }}
-              />
+                />
+              </label>
 
-              <input
-                type="text"
-                placeholder="Customer Name"
-                value={customer.customerName}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    lastFocusedElement.current = e.target;
-                    setShowCustomerPopup(true);
+              <label className="invoice-field">
+                <span>Mobile Number</span>
+                <input
+                  type="text"
+                  placeholder="Mobile Number"
+                  value={customer.phone}
+                  onChange={(e) =>
+                    setCustomer({ ...customer, phone: e.target.value })
                   }
-                }}
-                onChange={(e) =>
-                  setCustomer({ ...customer, customerName: e.target.value })
-                }
-              />
-
-              <input
-                type="text"
-                placeholder="Mobile Number"
-                value={customer.phone}
-                onChange={(e) =>
-                  setCustomer({ ...customer, phone: e.target.value })
-                }
-              />
+                />
+              </label>
             </div>
 
-            <table className="invoice-table">
-              <thead>
-                <tr>
-                  <th>Sl No.</th>
-                  <th>Product</th>
-                  <th>HSN</th>
-                  <th>Batch</th>
-                  <th>Qty</th>
-                  <th>MRP</th>
-                  <th>Rate</th>
-                  <th>Expiry</th>
-                  <th>Dis. %</th>
-                  <th>GST %</th>
-                  <th>Amount</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((item, index) => (
-                  <tr key={index}>
-                    <td>{index + 1}</td>
-                    <td>
-                      <input
-                        name="productName"
-                        ref={index === 0 ? firstProductRef : null}
-                        type="text"
-                        value={item.productName}
-                        placeholder="Product Name"
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            lastFocusedElement.current = e.target;
-                            setSelectedRow(index);
-                            setShowProductPopup(true);
-                          }
-                        }}
-                        onChange={(e) =>
-                          updateItem(index, "productName", e.target.value)
+            <div
+              className="invoice-table-scroll"
+              role="region"
+              tabIndex={0}
+              aria-label="Invoice products"
+            >
+              <table className="invoice-table">
+                <thead>
+                  <tr>
+                    <th>Sl No.</th>
+                    <th>Product</th>
+                    <th>HSN</th>
+                    <th>Batch</th>
+                    <th>Qty</th>
+                    <th>MRP</th>
+                    <th>Rate</th>
+                    <th>Expiry</th>
+                    <th>Dis. %</th>
+                    <th>GST %</th>
+                    <th>Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((item, index) => (
+                    <tr
+                      key={index}
+                      tabIndex={0}
+                      onFocus={() => setSelectedRow(index)}
+                      onClick={(event) => {
+                        setSelectedRow(index);
+                        if (!event.target.closest("input")) {
+                          event.currentTarget.focus();
                         }
-                      />
-                    </td>
-
-                    <td>
-                      <input
-                        name="hsn"
-                        type="text"
-                        placeholder="HSN"
-                        value={item.hsn}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            const rows = invoiceRef.current?.querySelectorAll("tbody tr");
-                            rows?.[index]?.querySelector("input[name='batch']")?.focus();
+                      }}
+                    >
+                      <td>{index + 1}</td>
+                      <td>
+                        <input
+                          name="productName"
+                          ref={index === 0 ? firstProductRef : null}
+                          type="text"
+                          value={item.productName}
+                          // placeholder="Product Name"
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              lastFocusedElement.current = e.target;
+                              setSelectedRow(index);
+                              setShowProductPopup(true);
+                            }
+                          }}
+                          onChange={(e) =>
+                            updateItem(index, "productName", e.target.value)
                           }
-                        }}
-                        onChange={(e) =>
-                          updateItem(index, "hsn", e.target.value)
-                        }
-                      />
-                    </td>
+                        />
+                      </td>
 
-                    <td>
-                      <input
-                        name="batch"
-                        type="text"
-                        placeholder="Batch"
-                        value={item.batch}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            const rows = invoiceRef.current?.querySelectorAll("tbody tr");
-                            rows?.[index]?.querySelector("input[name='qty']")?.focus();
+                      <td>
+                        <input
+                          name="hsn"
+                          type="text"
+                          // placeholder="HSN"
+                          value={item.hsn}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              const rows = invoiceRef.current?.querySelectorAll("tbody tr");
+                              rows?.[index]?.querySelector("input[name='batch']")?.focus();
+                            }
+                          }}
+                          onChange={(e) =>
+                            updateItem(index, "hsn", e.target.value)
                           }
-                        }}
-                        onChange={(e) =>
-                          updateItem(index, "batch", e.target.value)
-                        }
-                      />
-                    </td>
+                        />
+                      </td>
 
-                    <td>
-                      <input
-                        name="qty"
-                        type="number"
-                        placeholder="Qty"
-                        value={item.qty}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            const rows = invoiceRef.current?.querySelectorAll("tbody tr");
-                            rows?.[index]?.querySelector("input[name='discount']")?.focus();
+                      <td>
+                        <input
+                          name="batch"
+                          type="text"
+                          // placeholder="Batch"
+                          value={item.batch}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              const rows = invoiceRef.current?.querySelectorAll("tbody tr");
+                              rows?.[index]?.querySelector("input[name='qty']")?.focus();
+                            }
+                          }}
+                          onChange={(e) =>
+                            updateItem(index, "batch", e.target.value)
                           }
-                        }}
-                        onChange={(e) =>
-                          updateItem(index, "qty", e.target.value)
-                        }
-                      />
-                    </td>
+                        />
+                      </td>
 
-                    <td>
-                      <input
-                        name="mrp"
-                        type="number"
-                        placeholder="MRP"
-                        value={item.mrp}
-                        readOnly
-                        title="Fixed as per database product record"
-                        className="bg-gray-100 cursor-not-allowed"
-                      />
-                    </td>
-
-                    <td>
-                      <input
-                        name="rate"
-                        type="number"
-                        placeholder="Rate"
-                        value={item.calculateRate || item.rate}
-                        readOnly
-                        title="Fixed as per database product record"
-                        className="bg-gray-100 cursor-not-allowed"
-                      />
-                    </td>
-
-                    <td>
-                      <input
-                        name="expiry"
-                        type="text"
-                        placeholder="MM/YYYY"
-                        maxLength={7}
-                        value={item.expiry}
-                        readOnly
-                        title="Fixed as per database product record"
-                        className="bg-gray-100 cursor-not-allowed"
-                      />
-                    </td>
-
-                    <td>
-                      <input
-                        name="discount"
-                        type="number"
-                        placeholder="Dis %"
-                        value={item.discount}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            addRowAndFocusNext(index);
+                      <td>
+                        <input
+                          name="qty"
+                          type="number"
+                          // placeholder="Qty"
+                          value={item.qty}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              const rows = invoiceRef.current?.querySelectorAll("tbody tr");
+                              rows?.[index]?.querySelector("input[name='discount']")?.focus();
+                            }
+                          }}
+                          onChange={(e) =>
+                            updateItem(index, "qty", e.target.value)
                           }
-                        }}
-                        onChange={(e) =>
-                          updateItem(index, "discount", e.target.value)
-                        }
-                      />
-                    </td>
+                        />
+                      </td>
 
-                    <td>
-                      <input
-                        name="gst"
-                        type="number"
-                        placeholder="GST %"
-                        value={item.gst}
-                        readOnly
-                        title="Fixed as per database product record"
-                        className="bg-gray-100 cursor-not-allowed"
-                      />
-                    </td>
+                      <td>
+                        <input
+                          name="mrp"
+                          type="number"
+                          // placeholder="MRP"
+                          value={item.mrp}
+                          readOnly
+                          title="Fixed as per database product record"
+                          className="bg-gray-100 cursor-not-allowed"
+                        />
+                      </td>
 
-                    <td className="amount-cell">
-                      <div className="amount-wrapper">
+                      <td>
+                        <input
+                          name="rate"
+                          type="number"
+                          // placeholder="Rate"
+                          value={item.calculateRate || item.rate}
+                          readOnly
+                          title="Fixed as per database product record"
+                          className="bg-gray-100 cursor-not-allowed"
+                        />
+                      </td>
+
+                      <td>
+                        <input
+                          name="expiry"
+                          type="text"
+                          // placeholder="MM/YYYY"
+                          maxLength={7}
+                          value={item.expiry}
+                          readOnly
+                          title="Fixed as per database product record"
+                          className="bg-gray-100 cursor-not-allowed"
+                        />
+                      </td>
+
+                      <td>
+                        <input
+                          name="discount"
+                          type="number"
+                          // placeholder="Dis %"
+                          value={item.discount}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              addRowAndFocusNext(index);
+                            }
+                          }}
+                          onChange={(e) =>
+                            updateItem(index, "discount", e.target.value)
+                          }
+                        />
+                      </td>
+
+                      <td>
+                        <input
+                          name="gst"
+                          type="number"
+                          // placeholder="GST %"
+                          value={item.gst}
+                          readOnly
+                          title="Fixed as per database product record"
+                          className="bg-gray-100 cursor-not-allowed"
+                        />
+                      </td>
+
+                      <td className="amount-cell">
                         <span className="amount-value">
                           ₹{Number(item.amount || 0).toFixed(2)}
                         </span>
-                        <button
-                          type="button"
-                          className="delete-row-btn"
-                          onClick={() => deleteRow(index)}
-                          title="Delete Row"
-                        >
-                          &times;
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <div className="flex justify-between items-center">
-              <button
-                type="button"
-                className="add-row-btn"
-                onClick={addRow}
-              >
-                + Add Product
-              </button>
-              <p className="text-xs text-gray-500 italic">
-                Tip: Press <kbd className="bg-gray-200 px-1 rounded">Enter</kbd> on GST% to add next row, or press <kbd className="bg-gray-200 px-1 rounded">End</kbd> to save/preview bill.
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="invoice-bottom-info">
+              <div className="invoice-counts">
+                <span>Products <strong>{activeItemsCount}</strong></span>
+                <span>Quantity <strong>{totalQty}</strong></span>
+              </div>
+              <p>
+                <span>Enter</span> next row
+                <span>Delete</span> clear focused row
+                <span>+</span> next empty row
+                <span>End</span> save or preview
               </p>
             </div>
             <div className="invoice-summary">
-              <h4>Subtotal : ₹{subTotal.toFixed(2)}</h4>
-              <h4>Discount : ₹{totalItemDiscount.toFixed(2)}</h4>
-              <h4>GST : ₹{gstAmount.toFixed(2)}</h4>
-              <h4>Grand Total : ₹{grandTotal.toFixed(2)}</h4>
-              <h4>Round Off : {roundOff > 0 ? `+${roundOff.toFixed(2)}` : roundOff.toFixed(2)}</h4>
-              <h3>Net Amount : ₹{netAmount.toFixed(2)}</h3>
+              <div className="invoice-summary-details">
+                <div className="summary-stat">
+                  <span>Subtotal</span>
+                  <strong>₹{subTotal.toFixed(2)}</strong>
+                </div>
+                <div className="summary-stat">
+                  <span>Discount</span>
+                  <strong>₹{totalItemDiscount.toFixed(2)}</strong>
+                </div>
+                <div className="summary-stat">
+                  <span>GST</span>
+                  <strong>₹{gstAmount.toFixed(2)}</strong>
+                </div>
+                <div className="summary-stat">
+                  <span>Grand Total</span>
+                  <strong>₹{grandTotal.toFixed(2)}</strong>
+                </div>
+                <div className="summary-stat">
+                  <span>Round Off</span>
+                  <strong>{roundOff > 0 ? `+${roundOff.toFixed(2)}` : roundOff.toFixed(2)}</strong>
+                </div>
+              </div>
+              <div className="invoice-net-amount">
+                <span>Net Amount</span>
+                <strong>₹{netAmount.toFixed(2)}</strong>
+              </div>
             </div>
           </form>
         </main>
