@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { addPatient } from '../services/patientService';
 import { subscribeRemedies } from '../services/remedyService';
 import { subscribeDoctors } from '../services/doctorService';
+import { filterActiveOffers, subscribeOffers } from '../services/offerService';
 import { DEFAULT_DOCTORS, SHOW_MULTIPLE_DOCTORS } from '../data/doctorsData';
 import { getImageUrl } from '../api/config';
 import { toast } from 'react-toastify';
@@ -10,53 +11,8 @@ import { toast } from 'react-toastify';
 import HolidayTheme from '../holiday/HolidayTheme';
 import HolidayHat from '../holiday/HolidayHat';
 import { isHolidayActive } from '../holiday/getHoliday';
+import OfferScratchModal from '../Components/OfferScratchModal';
 import '../CSS/Landing.css';
-
-const OFFER_STORAGE_KEY = 'ayurveda-user-offers';
-
-function getLatestOffer() {
-  try {
-    const savedOffers = JSON.parse(
-      localStorage.getItem(OFFER_STORAGE_KEY) || '[]'
-    );
-
-    if (!Array.isArray(savedOffers) || savedOffers.length === 0) {
-      return null;
-    }
-
-    const today = new Date();
-    today.setHours(23, 59, 59, 999);
-
-    const activeOffers = savedOffers.filter((offer) => {
-      if (!offer || !offer.title || !offer.description || !offer.discount) {
-        return false;
-      }
-
-      if (
-        !offer.validUntil ||
-        String(offer.validUntil).toLowerCase() === 'no expiry'
-      ) {
-        return true;
-      }
-
-      const expiryDate = new Date(`${offer.validUntil}T23:59:59`);
-
-      return (
-        !Number.isNaN(expiryDate.getTime()) &&
-        expiryDate >= today
-      );
-    });
-
-    return (
-      [...activeOffers].sort(
-        (first, second) =>
-          Number(second.id || 0) - Number(first.id || 0)
-      )[0] || null
-    );
-  } catch {
-    return null;
-  }
-}
 
 function Landing() {
   const navigate = useNavigate();
@@ -207,40 +163,35 @@ function Landing() {
     }
   };
 
-  const [currentOffer, setCurrentOffer] = useState(getLatestOffer);
-  const [showOffer, setShowOffer] = useState(Boolean(getLatestOffer()));
-  const latestOfferId = useRef(currentOffer?.id || null);
+  const [currentOffer, setCurrentOffer] = useState(null);
+  const [showOffer, setShowOffer] = useState(false);
+  const [scratchOfferOpen, setScratchOfferOpen] = useState(false);
+  const latestOfferId = useRef(null);
 
   useEffect(() => {
-    const refreshOffer = () => {
-      const latestOffer = getLatestOffer();
+    const unsubscribe = subscribeOffers(
+      (offers) => {
+        const activeOffers = filterActiveOffers(offers);
+        const latestOffer = activeOffers[0] || null;
 
-      if (!latestOffer) {
-        latestOfferId.current = null;
-        setCurrentOffer(null);
-        setShowOffer(false);
-        return;
-      }
+        if (!latestOffer) {
+          latestOfferId.current = null;
+          setCurrentOffer(null);
+          setShowOffer(false);
+          return;
+        }
 
-      if (latestOffer.id !== latestOfferId.current) {
-        latestOfferId.current = latestOffer.id;
+        const nextId = latestOffer._id || latestOffer.id;
         setCurrentOffer(latestOffer);
-        setShowOffer(true);
-      }
-    };
+        if (nextId !== latestOfferId.current) {
+          latestOfferId.current = nextId;
+          setShowOffer(true);
+        }
+      },
+      { activeOnly: true }
+    );
 
-    refreshOffer();
-
-    window.addEventListener('storage', refreshOffer);
-    window.addEventListener('ayurveda-offer-updated', refreshOffer);
-
-    const offerSyncTimer = window.setInterval(refreshOffer, 1500);
-
-    return () => {
-      window.removeEventListener('storage', refreshOffer);
-      window.removeEventListener('ayurveda-offer-updated', refreshOffer);
-      window.clearInterval(offerSyncTimer);
-    };
+    return unsubscribe;
   }, []);
 
   // During a holiday the gift shows the offer, so the normal popup stays hidden
@@ -1035,7 +986,7 @@ function Landing() {
               <div className="offer-popup-image-wrap">
                 <img
                   className="offer-popup-image"
-                  src={currentOffer.image}
+                  src={getImageUrl(currentOffer.image)}
                   alt={currentOffer.title}
                 />
 
@@ -1110,24 +1061,38 @@ function Landing() {
 
               </div>
 
-              <button
-                className="btn-gold-primary offer-shop-btn"
-                onClick={() => {
-                  closeOffer();
+              <div className="offer-popup-actions">
+                <button
+                  type="button"
+                  className="btn-gold-primary offer-shop-btn"
+                  onClick={() => {
+                    closeOffer();
+                    setScratchOfferOpen(true);
+                  }}
+                >
+                  <i className="bi bi-gift-fill"></i>
 
-                  document
-                    .getElementById('shop')
-                    ?.scrollIntoView({
-                      behavior: 'smooth'
-                    });
-                }}
-              >
-                <i className="bi bi-bag-heart-fill"></i>
+                  Explore Offer
 
-                Explore This Offer
+                  <i className="bi bi-stars"></i>
+                </button>
 
-                <i className="bi bi-arrow-right"></i>
-              </button>
+                <button
+                  type="button"
+                  className="btn-glass-secondary offer-book-btn"
+                  onClick={() => {
+                    closeOffer();
+                    document
+                      .getElementById('timetable')
+                      ?.scrollIntoView({
+                        behavior: 'smooth'
+                      });
+                  }}
+                >
+                  <i className="bi bi-calendar-check-fill"></i>
+                  Book Consultation
+                </button>
+              </div>
 
               <button
                 type="button"
@@ -1156,6 +1121,16 @@ function Landing() {
 
       {/* Christmas / New Year theme: settings in src/holiday/holidayConfig.js */}
       <HolidayTheme offer={currentOffer} />
+
+      <OfferScratchModal
+        isOpen={scratchOfferOpen}
+        offer={currentOffer}
+        onClose={() => setScratchOfferOpen(false)}
+        onBookConsultation={() => {
+          setScratchOfferOpen(false);
+          document.getElementById('timetable')?.scrollIntoView({ behavior: 'smooth' });
+        }}
+      />
     </div>
   );
 }

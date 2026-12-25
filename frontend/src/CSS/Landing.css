@@ -3574,11 +3574,31 @@ span:last-child {
    MAIN BUTTON
    ========================================== */
 
+.offer-popup-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+}
+
+.offer-book-btn {
+    min-height: 50px;
+    padding: 0 22px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
 .offer-shop-btn {
     position: relative;
 
     width:
-        min(330px, 100%);
+        min(240px, 100%);
 
     min-height: 53px;
 

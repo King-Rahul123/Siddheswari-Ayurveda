@@ -87,7 +87,13 @@
 .hd-badge { font-size: .75rem; font-weight: 800; letter-spacing: .14em; color: #0f4c3a; }
 .hd-discount { margin: 0 0 18px; padding: 12px; border: 2px dashed #b5891f; border-radius: 16px; color: #0a2e23; }
 .hd-discount strong { display: block; font-size: 2.4rem; line-height: 1.1; color: #0f4c3a; }
-.hd-cta { padding: 12px 28px; border: 0; border-radius: 99px; background: #0f4c3a; color: #fff; font-weight: 700; cursor: pointer; }
+.hd-card-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+.hd-cta { padding: 12px 22px; border: 0; border-radius: 99px; background: #0f4c3a; color: #fff; font-weight: 700; cursor: pointer;
+  transition: transform .2s ease, box-shadow .2s ease; }
+.hd-cta:hover { transform: translateY(-2px); box-shadow: 0 8px 18px rgba(15,76,58,.28); }
+.hd-cta-explore { background: linear-gradient(135deg, #d4af37, #b5891f); color: #1b1303;
+  box-shadow: 0 8px 20px rgba(181,137,31,.32); }
+.hd-cta-explore:hover { box-shadow: 0 12px 24px rgba(181,137,31,.42); }
 .hd-close { position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; border-radius: 50%;
   border: 1px solid #d4af37; background: #fff; color: #0a2e23; cursor: pointer; }
 @keyframes hd-card-in { from { opacity: 0; transform: scale(.1) rotate(-12deg); } }

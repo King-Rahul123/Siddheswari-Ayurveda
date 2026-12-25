@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { SHOW_ONCE_PER_SESSION, SHOW_SANTA_HELPER } from './holidayConfig';
 import SantaHelper from './SantaHelper';
 import { getHoliday } from './getHoliday';
+import OfferScratchModal from '../Components/OfferScratchModal';
 import './HolidayTheme.css';
 
 const storageKey = (id) => `holiday-seen-${id}`;
@@ -189,6 +190,7 @@ function HolidayShow({ holiday, offer }) {
     return reducedMotion() ? 'card' : 'fly';
   });
   const [flying, setFlying] = useState(() => !reducedMotion());
+  const [scratchOpen, setScratchOpen] = useState(false);
   const closeRef = useRef(null);
   // An offer saved in the admin panel wins over the one typed in holidayConfig.js
   const discount = offer?.discount || holiday.discount || (holiday.preview ? 'YOUR OFFER' : '');
@@ -216,6 +218,16 @@ function HolidayShow({ holiday, offer }) {
 
   const book = () => {
     close();
+    document.getElementById('timetable')?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const exploreOffer = () => {
+    close();
+    setScratchOpen(true);
+  };
+
+  const handleScratchBook = () => {
+    setScratchOpen(false);
     document.getElementById('timetable')?.scrollIntoView({ behavior: 'smooth' });
   };
 
@@ -257,7 +269,14 @@ function HolidayShow({ holiday, offer }) {
                       ` (Valid until ${offer.validUntil})`}
                   </p>
                 )}
-                <button type="button" className="hd-cta" onClick={book}>Book Consultation →</button>
+                <div className="hd-card-actions">
+                  {offer && (
+                    <button type="button" className="hd-cta hd-cta-explore" onClick={exploreOffer}>
+                      🎁 Explore Offer
+                    </button>
+                  )}
+                  <button type="button" className="hd-cta" onClick={book}>Book Consultation →</button>
+                </div>
               </div>
             </div>
           )}
@@ -277,6 +296,13 @@ function HolidayShow({ holiday, offer }) {
           <span>🎁</span> Holiday Surprise
         </button>
       )}
+
+      <OfferScratchModal
+        isOpen={scratchOpen}
+        offer={offer}
+        onClose={() => setScratchOpen(false)}
+        onBookConsultation={handleScratchBook}
+      />
     </>
   );
 }

@@ -1,59 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import "../CSS/Shop.css";
 import "../CSS/Landing.css";
 import { subscribeRemedies } from "../services/remedyService";
+import { filterActiveOffers, subscribeOffers } from "../services/offerService";
 import { getImageUrl } from "../api/config";
-
-function getActiveOffers() {
-  try {
-    const parseOffers = (storageKey) => {
-      try {
-        const parsed = JSON.parse(localStorage.getItem(storageKey) || "[]");
-        return Array.isArray(parsed) ? parsed : [];
-      } catch {
-        return [];
-      }
-    };
-
-    const savedOffers = [
-      ...parseOffers("ayurveda-user-offers"),
-      ...parseOffers("ayurveda-offers"),
-    ];
-
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    const validOffers = savedOffers.filter(
-      (offer) => offer?.title && offer.description && offer.discount
-    );
-
-    const activeOffers = validOffers.filter((offer) => {
-        if (!offer?.title || !offer.description || !offer.discount) return false;
-
-        if (
-          offer.startDate &&
-          String(offer.startDate).toLowerCase() !== "no start date"
-        ) {
-          const startDate = new Date(`${offer.startDate}T00:00:00`);
-          if (Number.isNaN(startDate.getTime()) || startDate > today) return false;
-        }
-
-        if (!offer.validUntil || String(offer.validUntil).toLowerCase() === "no expiry") {
-          return true;
-        }
-
-        const expiryDate = new Date(`${offer.validUntil}T23:59:59.999`);
-        return !Number.isNaN(expiryDate.getTime()) && expiryDate >= today;
-      });
-
-    return [...(activeOffers.length ? activeOffers : validOffers)].sort(
-      (first, second) => Number(second.id || 0) - Number(first.id || 0)
-    );
-  } catch {
-    return [];
-  }
-}
 
 export default function Shop() {
   const navigate = useNavigate();
@@ -77,10 +28,11 @@ export default function Shop() {
       return [];
     }
   });
-  const [offerSlides, setOfferSlides] = useState(getActiveOffers);
+  const [offerSlides, setOfferSlides] = useState([]);
   const [activeOfferIndex, setActiveOfferIndex] = useState(0);
   const currentOffer = offerSlides[activeOfferIndex] || null;
-  const [showOffer, setShowOffer] = useState(Boolean(offerSlides.length));
+  const [showOffer, setShowOffer] = useState(false);
+  const latestOfferId = useRef(null);
 
   useEffect(() => {
     localStorage.setItem("ayurveda-cart", JSON.stringify(cart));
@@ -105,7 +57,7 @@ export default function Shop() {
     }));
 
     const offerImages = offerSlides
-      .map((offer) => offer?.image)
+      .map((offer) => (offer?.image ? getImageUrl(offer.image) : null))
       .filter(Boolean)
       .map((image) => ({
         src: image,
@@ -133,22 +85,27 @@ export default function Shop() {
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
   useEffect(() => {
-    const refreshOffers = () => {
-      const nextOffers = getActiveOffers();
-      setOfferSlides(nextOffers);
-      setActiveOfferIndex((currentIndex) =>
-        nextOffers.length ? Math.min(currentIndex, nextOffers.length - 1) : 0
-      );
-      setShowOffer(Boolean(nextOffers.length));
-    };
+    const unsubscribe = subscribeOffers(
+      (offers) => {
+        const nextOffers = filterActiveOffers(offers);
+        setOfferSlides(nextOffers);
+        setActiveOfferIndex((currentIndex) =>
+          nextOffers.length ? Math.min(currentIndex, nextOffers.length - 1) : 0
+        );
 
-    window.addEventListener("storage", refreshOffers);
-    window.addEventListener("ayurveda-offer-updated", refreshOffers);
+        const topOfferId = nextOffers[0]?._id || nextOffers[0]?.id || null;
+        if (!topOfferId) {
+          latestOfferId.current = null;
+          setShowOffer(false);
+        } else if (topOfferId !== latestOfferId.current) {
+          latestOfferId.current = topOfferId;
+          setShowOffer(true);
+        }
+      },
+      { activeOnly: true }
+    );
 
-    return () => {
-      window.removeEventListener("storage", refreshOffers);
-      window.removeEventListener("ayurveda-offer-updated", refreshOffers);
-    };
+    return unsubscribe;
   }, []);
 
   useEffect(() => {
@@ -697,13 +654,13 @@ export default function Shop() {
         {currentOffer && (
           <article
             className={`shop-hero-offer ${currentOffer.image ? "has-image" : "no-image"}`}
-            key={currentOffer.id}
+            key={currentOffer._id || currentOffer.id}
           >
             <div className="shop-hero-offer-image-wrap">
 
               {currentOffer.image ? (
                 <img
-                  src={currentOffer.image}
+                  src={getImageUrl(currentOffer.image)}
                   alt={currentOffer.title}
                   className="shop-hero-offer-image"
                 />
@@ -750,7 +707,7 @@ export default function Shop() {
                 {offerSlides.map((offer, index) => (
                   <button
                     type="button"
-                    key={offer.id}
+                    key={offer._id || offer.id}
                     className={
                       index === activeOfferIndex
                         ? "active"
@@ -1831,7 +1788,7 @@ export default function Shop() {
               <div className="offer-popup-image-wrap">
                 <img
                   className="offer-popup-image"
-                  src={currentOffer.image}
+                  src={getImageUrl(currentOffer.image)}
                   alt={currentOffer.title}
                 />
               </div>

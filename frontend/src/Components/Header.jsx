@@ -2,18 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import Notification from "./Notification";
 import "../CSS/Notification.css";
 import { subscribeProducts } from "../services/productService";
+import { subscribeOffers } from "../services/offerService";
 
-const OFFER_STORAGE_KEY = "ayurveda-user-offers";
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
-
-function readOffers() {
-  try {
-    const offers = JSON.parse(localStorage.getItem(OFFER_STORAGE_KEY) || "[]");
-    return Array.isArray(offers) ? offers : [];
-  } catch {
-    return [];
-  }
-}
 
 function parseDate(value) {
   if (!value || String(value).trim().toLowerCase() === "no expiry") return null;
@@ -48,7 +39,7 @@ function getDaysUntil(value, now) {
 export default function Header() {
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [products, setProducts] = useState([]);
-  const [offers, setOffers] = useState(readOffers);
+  const [offers, setOffers] = useState([]);
   const notificationContainerRef = useRef(null);
   const loggedInUser = JSON.parse(localStorage.getItem("loggedInUser"));
 
@@ -63,15 +54,7 @@ export default function Header() {
 
   useEffect(() => subscribeProducts(setProducts), []);
 
-  useEffect(() => {
-    const refreshOffers = () => setOffers(readOffers());
-    window.addEventListener("ayurveda-offer-updated", refreshOffers);
-    window.addEventListener("storage", refreshOffers);
-    return () => {
-      window.removeEventListener("ayurveda-offer-updated", refreshOffers);
-      window.removeEventListener("storage", refreshOffers);
-    };
-  }, []);
+  useEffect(() => subscribeOffers(setOffers), []);
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -95,7 +78,7 @@ export default function Header() {
     if (daysUntilEnd === null || daysUntilEnd < 0 || daysUntilEnd > 2) return [];
 
     return [{
-      id: `offer-${offer.id || offer.title}`,
+      id: `offer-${offer._id || offer.id || offer.title}`,
       title: "Offer ending soon",
       message: `${offer.title} ends on ${formatDate(offer.validUntil)}.`,
       icon: "bi-tag-fill",
