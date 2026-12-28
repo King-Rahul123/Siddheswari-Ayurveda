@@ -52,20 +52,31 @@ const hasExpiredStock = (item, today) => {
 const hasZeroStockBatch = (item) =>
     item.batch !== "-" && Number(item.stock) === 0;
 
+const normalizeBatch = (value) => {
+    const batch = String(value ?? "").trim().toLowerCase();
+    return ["", "-", "—", "n/a"].includes(batch) ? "" : batch;
+};
+
+const matchesProductBatch = (stock, item) => {
+    const stockCode = String(stock.itemCode || stock.code || "").trim().toLowerCase();
+    const itemCode = String(item.itemCode || item.code || "").trim().toLowerCase();
+    const stockName = String(stock.productName || stock.product || "").trim().toLowerCase();
+    const itemName = String(item.productName || item.product || "").trim().toLowerCase();
+    const sameProduct = stockCode && itemCode
+        ? stockCode === itemCode
+        : Boolean(stockName && itemName && stockName === itemName);
+
+    return sameProduct && normalizeBatch(stock.batch) === normalizeBatch(item.batch);
+};
+
 const matchesStockRecord = (stock, saleItem) => {
     const stockId = stock.stockId || stock._id;
     const saleStockId = saleItem.stockId || saleItem._id;
     if (stockId && saleStockId) {
-        return String(stockId) === String(saleStockId);
+        if (String(stockId) === String(saleStockId)) return true;
     }
 
-    const stockCode = String(stock.itemCode || stock.code || "").trim().toLowerCase();
-    const saleCode = String(saleItem.itemCode || saleItem.code || "").trim().toLowerCase();
-    if (!stockCode || stockCode !== saleCode) return false;
-
-    const stockBatch = String(stock.batch || "").trim().toLowerCase();
-    const saleBatch = String(saleItem.batch || "").trim().toLowerCase();
-    return stockBatch === saleBatch;
+    return matchesProductBatch(stock, saleItem);
 };
 
 export default function ProductList({
@@ -75,6 +86,7 @@ export default function ProductList({
     onlyEmptyBatch = false,
     reservedItems = [],
     excludeReservedIndex = -1,
+    stockRestorationItems = [],
 }) {
 
     const [products, setProducts] = useState([]);
@@ -221,10 +233,17 @@ export default function ProductList({
 
             return total + Math.max(0, Number(saleItem.qty) || 0);
         }, 0);
+        const restoredQuantity = stockRestorationItems.reduce((total, restoredItem) => {
+            if (!matchesProductBatch(item, restoredItem)) return total;
+            return total + Math.max(0, Number(restoredItem.qty) || 0);
+        }, 0);
 
         return {
             ...item,
-            stock: Math.max(0, (Number(item.stock) || 0) - reservedQuantity),
+            stock: Math.max(
+                0,
+                (Number(item.stock) || 0) + restoredQuantity - reservedQuantity,
+            ),
         };
     });
 
@@ -459,7 +478,9 @@ export default function ProductList({
                                     <th style={{ width: 90 }}>Batch</th>
                                     <th style={{ width: 80 }} className="text-end">MRP</th>
                                     <th style={{ width: 90 }} className="text-center">Expiry</th>
-                                    <th style={{ width: 80 }} className="text-center">Stock</th>
+                                    <th style={{ width: 120 }} className="text-center">
+                                        {stockRestorationItems.length ? "Stock (edit preview)" : "Stock"}
+                                    </th>
                                 </tr>
                             </thead>
 

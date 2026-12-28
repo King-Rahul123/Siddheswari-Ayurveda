@@ -16,6 +16,8 @@ const expiryReturnSchema = new mongoose.Schema(
     mrp: { type: Number, default: 0 },
     rate: { type: Number, default: 0 },
     amount: { type: Number, default: 0 },
+    stockDeducted: { type: Boolean, default: undefined },
+    productStockDeducted: { type: Boolean, default: undefined },
     actionStatus: { type: String, required: true }, // e.g. "Returned", "No Stock"
     actionDate: { type: Date, default: Date.now },
     reason: { type: String, default: "" },

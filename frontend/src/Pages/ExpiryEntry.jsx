@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { apiFetch } from "../api/apiClient";
 import { subscribecompanies } from "../services/companyService";
@@ -31,20 +31,36 @@ const getToday = () => {
 
 const ExpiryEntry = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const editExpiryBill = location.state?.editExpiryBill;
+  const isEditMode = Boolean(editExpiryBill?.invoiceNumber);
   const companyRef = useRef(null);
   const invoiceRef = useRef(null);
   const dateRef = useRef(null);
   const addProductRef = useRef(null);
   const rowRefs = useRef([]);
   const [companies, setCompanies] = useState([]);
-  const [companyName, setCompanyName] = useState("");
-  const [invoiceNumber, setInvoiceNumber] = useState("");
+  const [companyName, setCompanyName] = useState(editExpiryBill?.companyName || "");
+  const [invoiceNumber, setInvoiceNumber] = useState(editExpiryBill?.invoiceNumber || "");
   const [showCompanyList, setShowCompanyList] = useState(false);
   const [showProductList, setShowProductList] = useState(false);
   const [selectedProductRow, setSelectedProductRow] = useState(0);
-  const [invoiceDate, setInvoiceDate] = useState(getToday);
-  const [rows, setRows] = useState([createRow()]);
-  const [loadingInvoice, setLoadingInvoice] = useState(true);
+  const [invoiceDate, setInvoiceDate] = useState(
+    () => String(editExpiryBill?.returnDate || getToday()).slice(0, 10),
+  );
+  const [rows, setRows] = useState(() => {
+    const items = Array.isArray(editExpiryBill?.items) ? editExpiryBill.items : [];
+    return items.length
+      ? items.map((item) => ({
+          ...createRow(),
+          ...item,
+          qty: String(item.qty ?? ""),
+          mrp: String(item.mrp ?? ""),
+          rate: String(item.rate ?? ""),
+        }))
+      : [createRow()];
+  });
+  const [loadingInvoice, setLoadingInvoice] = useState(!isEditMode);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => subscribecompanies((data) => {
@@ -52,6 +68,8 @@ const ExpiryEntry = () => {
   }), []);
 
   useEffect(() => {
+    if (isEditMode) return undefined;
+
     let active = true;
     const loadInvoiceNumber = async () => {
       try {
@@ -74,7 +92,7 @@ const ExpiryEntry = () => {
     return () => {
       active = false;
     };
-  }, []);
+  }, [isEditMode]);
 
   const updateRow = (index, field, value) => {
     setRows((current) => current.map((row, rowIndex) =>
@@ -203,30 +221,37 @@ const ExpiryEntry = () => {
 
     setSaving(true);
     try {
-      const response = await apiFetch("/expiry-return/bill", {
-        method: "POST",
-        body: JSON.stringify({
-          companyName: companyName.trim(),
-          invoiceNumber,
-          returnDate: invoiceDate,
-          items: validItems.map((row) => ({
-            ...row,
-            qty: Number(row.qty),
-            mrp: Number(row.mrp || 0),
-            rate: Number(row.rate || row.mrp || 0),
-            amount: Number(row.qty) * Number(row.rate || row.mrp || 0),
-          })),
-        }),
-      });
+      const response = await apiFetch(
+        isEditMode
+          ? `/expiry-return/bill/${encodeURIComponent(invoiceNumber)}`
+          : "/expiry-return/bill",
+        {
+          method: isEditMode ? "PUT" : "POST",
+          body: JSON.stringify({
+            companyName: companyName.trim(),
+            invoiceNumber,
+            returnDate: invoiceDate,
+            items: validItems.map((row) => ({
+              ...row,
+              qty: Number(row.qty),
+              mrp: Number(row.mrp || 0),
+              rate: Number(row.rate || row.mrp || 0),
+              amount: Number(row.qty) * Number(row.rate || row.mrp || 0),
+            })),
+          }),
+        },
+      );
       const result = await response.json();
       if (!response.ok) {
-        throw new Error(result.message || "Failed to save expiry return");
+        throw new Error(result.message || `Failed to ${isEditMode ? "update" : "save"} expiry return`);
       }
-      toast.success(`Expiry return bill ${result.invoiceNumber || invoiceNumber} saved successfully.`);
+      toast.success(
+        `Expiry return bill ${result.invoiceNumber || invoiceNumber} ${isEditMode ? "updated" : "saved"} successfully.`,
+      );
       navigate("/dashboard/expiry-return", { state: { tab: "expiry" } });
     } catch (error) {
       console.error("Expiry return save error:", error);
-      toast.error(error.message || "Failed to save expiry return");
+      toast.error(error.message || `Failed to ${isEditMode ? "update" : "save"} expiry return`);
     } finally {
       setSaving(false);
     }
@@ -241,8 +266,14 @@ const ExpiryEntry = () => {
           <section className="expiry-entry-page">
             <header className="expiry-entry-heading">
               <div>
-                <h2 className="expiry-entry-title">Expired Product Return</h2>
-                <p>Create a bill for expired products being returned to the company.</p>
+                <h2 className="expiry-entry-title">
+                  {isEditMode ? "Edit Expired Product Return" : "Expired Product Return"}
+                </h2>
+                <p>
+                  {isEditMode
+                    ? "Update the expired products returned to the company."
+                    : "Create a bill for expired products being returned to the company."}
+                </p>
               </div>
               <button
                 type="button"
@@ -468,7 +499,9 @@ const ExpiryEntry = () => {
                   </button>
                   <button type="submit" className="expiry-entry-save" disabled={saving || loadingInvoice}>
                     <i className="bi bi-check2-circle" />
-                    {saving ? "Saving..." : "Save Expiry"}
+                    {saving
+                      ? isEditMode ? "Updating..." : "Saving..."
+                      : isEditMode ? "Update Expiry" : "Save Expiry"}
                   </button>
                 </div>
               </footer>
@@ -490,6 +523,15 @@ const ExpiryEntry = () => {
               show={showProductList}
               reservedItems={rows}
               excludeReservedIndex={selectedProductRow}
+              stockRestorationItems={
+                isEditMode
+                  ? (editExpiryBill.items || []).filter(
+                      (item) =>
+                        item.stockDeducted === true ||
+                        (item.stockDeducted === undefined && item.itemCode),
+                    )
+                  : []
+              }
               onClose={() => {
                 setShowProductList(false);
                 window.setTimeout(

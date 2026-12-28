@@ -1,5 +1,5 @@
 /* eslint-disable react-hooks/set-state-in-effect */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { toast } from "react-toastify";
 import { apiFetch } from "../api/apiClient";
@@ -21,6 +21,12 @@ const ExpiryReturn = () => {
   const [expiryBills, setExpiryBills] = useState([]);
   const [expiryBillsLoading, setExpiryBillsLoading] = useState(true);
   const [expiryView, setExpiryView] = useState("Products");
+  const [activeExpiryBillIndex, setActiveExpiryBillIndex] = useState(0);
+  const [selectedExpiryBill, setSelectedExpiryBill] = useState(null);
+  const [showExpiryBillModal, setShowExpiryBillModal] = useState(false);
+  const expiryBillRowRefs = useRef([]);
+  const expiryBillSearchRef = useRef(null);
+  const expiryBillModalCloseRef = useRef(null);
 
   const [salesReturnList, setSalesReturnList] = useState([]);
   const [salesReturnLoading, setSalesReturnLoading] = useState(true);
@@ -441,6 +447,76 @@ const ExpiryReturn = () => {
         );
       });
   }, [expiryBills, searchTerm]);
+
+  useEffect(() => {
+    if (activeTab !== "expiry" || expiryView !== "Bills") return;
+
+    setActiveExpiryBillIndex(0);
+    if (expiryBillsLoading || !filteredExpiryBills.length) return;
+
+    if (document.activeElement !== expiryBillSearchRef.current) {
+      window.requestAnimationFrame(() => expiryBillRowRefs.current[0]?.focus());
+    }
+  }, [activeTab, expiryView, expiryBillsLoading, filteredExpiryBills.length]);
+
+  const openExpiryBill = (bill) => {
+    if (!bill) return;
+    setSelectedExpiryBill(bill);
+    setShowExpiryBillModal(true);
+  };
+
+  const closeExpiryBillModal = useCallback(() => {
+    setShowExpiryBillModal(false);
+    setSelectedExpiryBill(null);
+    window.requestAnimationFrame(() => {
+      expiryBillRowRefs.current[activeExpiryBillIndex]?.focus();
+    });
+  }, [activeExpiryBillIndex]);
+
+  useEffect(() => {
+    if (!showExpiryBillModal) return undefined;
+
+    expiryBillModalCloseRef.current?.focus();
+    const handleEscape = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeExpiryBillModal();
+      }
+    };
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [showExpiryBillModal, closeExpiryBillModal]);
+
+  const moveExpiryBillSelection = (event, currentIndex) => {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return false;
+    event.preventDefault();
+
+    const direction = event.key === "ArrowDown" ? 1 : -1;
+    const nextIndex = Math.max(
+      0,
+      Math.min(currentIndex + direction, filteredExpiryBills.length - 1),
+    );
+    setActiveExpiryBillIndex(nextIndex);
+    expiryBillRowRefs.current[nextIndex]?.focus();
+    return true;
+  };
+
+  const handleExpiryBillRowKeyDown = (event, index) => {
+    if (moveExpiryBillSelection(event, index)) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      openExpiryBill(filteredExpiryBills[index]);
+    }
+  };
+
+  const handleExpiryBillSearchKeyDown = (event) => {
+    if (!filteredExpiryBills.length) return;
+    if (moveExpiryBillSelection(event, activeExpiryBillIndex)) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      openExpiryBill(filteredExpiryBills[activeExpiryBillIndex]);
+    }
+  };
 
   // =========================================================
   // SALES NORMALIZATION
@@ -1458,6 +1534,7 @@ const ExpiryReturn = () => {
                     <i className="bi bi-search"></i>
 
                     <input
+                      ref={expiryBillSearchRef}
                       type="text"
                       placeholder={
                         expiryView === "Bills"
@@ -1465,19 +1542,20 @@ const ExpiryReturn = () => {
                           : "Search product or batch..."
                       }
                       value={searchTerm}
-                      onChange={(e) =>
-                        setSearchTerm(
-                          e.target.value
-                        )
-                      }
+                      onChange={(e) => {
+                        setSearchTerm(e.target.value);
+                        if (expiryView === "Bills") setActiveExpiryBillIndex(0);
+                      }}
+                      onKeyDown={expiryView === "Bills" ? handleExpiryBillSearchKeyDown : undefined}
                     />
 
                     {searchTerm && (
                       <button
                         type="button"
-                        onClick={() =>
-                          setSearchTerm("")
-                        }
+                        onClick={() => {
+                          setSearchTerm("");
+                          if (expiryView === "Bills") setActiveExpiryBillIndex(0);
+                        }}
                       >
                         <i className="bi bi-x-circle-fill"></i>
                       </button>
@@ -1515,6 +1593,7 @@ const ExpiryReturn = () => {
                     onChange={(e) => {
                       setExpiryView(e.target.value);
                       setSearchTerm("");
+                      setActiveExpiryBillIndex(0);
                     }}
                   >
                     <option value="Bills">
@@ -1529,7 +1608,7 @@ const ExpiryReturn = () => {
 
                 <div className="return-table-wrap">
                   {expiryView === "Bills" ? (
-                    <table className="return-table">
+                    <table className="return-table" aria-label="Expired return bills">
                       <thead>
                         <tr>
                           <th>Sl No.</th>
@@ -1551,7 +1630,18 @@ const ExpiryReturn = () => {
                           </tr>
                         ) : filteredExpiryBills.length > 0 ? (
                           filteredExpiryBills.map((bill, index) => (
-                            <tr key={bill.invoiceNumber}>
+                            <tr
+                              key={bill.invoiceNumber}
+                              ref={(element) => {
+                                expiryBillRowRefs.current[index] = element;
+                              }}
+                              className={index === activeExpiryBillIndex ? "is-keyboard-active" : ""}
+                              tabIndex={index === activeExpiryBillIndex ? 0 : -1}
+                              aria-selected={index === activeExpiryBillIndex}
+                              onFocus={() => setActiveExpiryBillIndex(index)}
+                              onClick={() => expiryBillRowRefs.current[index]?.focus()}
+                              onKeyDown={(event) => handleExpiryBillRowKeyDown(event, index)}
+                            >
                               <td>{index + 1}</td>
                               <td><strong>{bill.invoiceNumber}</strong></td>
                               <td>{bill.companyName}</td>
@@ -2199,6 +2289,118 @@ const ExpiryReturn = () => {
                       </>
                     )}
                   </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {showExpiryBillModal && selectedExpiryBill && (
+            <div className="return-modal-overlay" onClick={closeExpiryBillModal}>
+              <div
+                className="return-modal"
+                style={{ width: "min(780px, 95vw)" }}
+                role="dialog"
+                aria-modal="true"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <div className="return-modal-head">
+                  <div>
+                    <h3>
+                      <i className="bi bi-receipt" style={{ marginRight: "8px" }}></i>
+                      Expiry Return — {selectedExpiryBill.invoiceNumber}
+                    </h3>
+                    <small>{selectedExpiryBill.companyName}</small>
+                  </div>
+                  <button
+                    ref={expiryBillModalCloseRef}
+                    type="button"
+                    onClick={closeExpiryBillModal}
+                    aria-label="Close expiry bill details"
+                  >
+                    <i className="bi bi-x-lg"></i>
+                  </button>
+                </div>
+
+                <div className="return-modal-body" style={{ maxHeight: "70vh", overflowY: "auto" }}>
+                  <div className="return-detail-grid">
+                    <div className="return-detail">
+                      <small>Bill Number</small>
+                      <strong>{selectedExpiryBill.invoiceNumber}</strong>
+                    </div>
+                    <div className="return-detail ">
+                      <small>Company</small>
+                      <strong>{selectedExpiryBill.companyName}</strong>
+                    </div>
+                    <div className="return-detail">
+                      <small>Return Date</small>
+                      <strong>{formatDate(selectedExpiryBill.returnDate)}</strong>
+                    </div>
+                    <div className="return-detail">
+                      <small>Total Quantity</small>
+                      <strong>{selectedExpiryBill.quantity}</strong>
+                    </div>
+                  </div>
+
+                  <div className="return-table-wrap" style={{ marginTop: "16px" }}>
+                    <table className="return-table" style={{ margin: 0 }}>
+                      <thead>
+                        <tr>
+                          <th>#</th>
+                          <th>Product</th>
+                          <th>Batch</th>
+                          <th>Expiry</th>
+                          <th>Qty</th>
+                          <th>Rate</th>
+                          <th>Amount</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {selectedExpiryBill.items.map((item, index) => (
+                          <tr key={`${item.stockId || item.itemCode || item.productName || "item"}-${index}`}>
+                            <td>{index + 1}</td>
+                            <td>{item.productName || "Unknown Product"}</td>
+                            <td>{item.batch || "—"}</td>
+                            <td>{formatDate(item.expiryDate || item.expiry)}</td>
+                            <td>{Number(item.qty || 0)}</td>
+                            <td>{formatCurrency(item.rate || item.mrp || 0)}</td>
+                            <td>
+                              {formatCurrency(
+                                item.amount ||
+                                  Number(item.qty || 0) * Number(item.rate || item.mrp || 0),
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div style={{ marginTop: "16px", display: "flex", justifyContent: "space-between" }}>
+                    <strong>Total Quantity: {selectedExpiryBill.quantity}</strong>
+                    <strong>{formatCurrency(selectedExpiryBill.amount)}</strong>
+                  </div>
+                </div>
+
+                <div className="return-modal-foot">
+                  <button type="button" className="return-cancel" onClick={closeExpiryBillModal}>
+                    Close
+                  </button>
+                  {expiryBills.some(
+                    (bill) =>
+                      String(bill.invoiceNumber || "").trim() === selectedExpiryBill.invoiceNumber,
+                  ) && (
+                    <button
+                      type="button"
+                      className="return-save"
+                      onClick={() =>
+                        navigate("/dashboard/expiry", {
+                          state: { editExpiryBill: selectedExpiryBill },
+                        })
+                      }
+                    >
+                      <i className="bi bi-pencil-square"></i> Edit Bill
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

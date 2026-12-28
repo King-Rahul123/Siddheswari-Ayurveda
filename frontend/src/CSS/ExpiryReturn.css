@@ -330,6 +330,12 @@
     background: #fbfdfb;
   }
 
+  .return-table tbody tr.is-keyboard-active {
+    background: #e8f5e9;
+    outline: 2px solid #4b9b59;
+    outline-offset: -2px;
+  }
+
   .return-product {
     display: flex;
     align-items: center;
@@ -492,7 +498,7 @@
 
   .return-detail-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     gap: 9px;
     margin-bottom: 17px;
   }

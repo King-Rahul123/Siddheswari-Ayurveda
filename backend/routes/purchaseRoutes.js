@@ -403,7 +403,12 @@ router.post("/", async (req, res) => {
         let batchList = Array.isArray(updatedProd.batch)
           ? [...updatedProd.batch]
           : (updatedProd.batch ? [String(updatedProd.batch)] : []);
-        if (itemBatch && !batchList.includes(itemBatch)) {
+        if (
+          itemBatch &&
+          !batchList.some(
+            (batch) => String(batch).trim().toLowerCase() === itemBatch.toLowerCase(),
+          )
+        ) {
           batchList.push(itemBatch);
         }
         updatedProd.batch = batchList;
@@ -452,12 +457,15 @@ router.post("/", async (req, res) => {
       const productNameToUse = updatedProd?.productName || name || "Unnamed Product";
       const batchToUse = itemBatch || "-";
 
-      let stockFilter = { itemCode: itemCodeToUse, batch: batchToUse };
-
-      let existingStock = await Stock.findOne(stockFilter);
+      const escapedBatch = batchToUse.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const batchPattern = new RegExp(`^${escapedBatch}$`, "i");
+      let existingStock = await Stock.findOne({
+        itemCode: itemCodeToUse,
+        batch: batchPattern,
+      });
       if (!existingStock && productNameToUse) {
         const nameRegex = new RegExp("^" + productNameToUse.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + "$", "i");
-        existingStock = await Stock.findOne({ productName: nameRegex, batch: batchToUse });
+        existingStock = await Stock.findOne({ productName: nameRegex, batch: batchPattern });
       }
 
       if (existingStock) {

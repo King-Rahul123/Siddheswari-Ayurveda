@@ -2,8 +2,10 @@ import { useState, useEffect, useRef } from "react";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
 import Sidebar from "../Components/Sidebar";
 import Header from "../Components/Header";
+import CompanyList from "../Popup/CompanyList";
 import ProductList from "../Popup/ProductList";
 import { updatePurchase } from "../services/purchaseService";
+import { subscribecompanies } from "../services/companyService";
 import "../CSS/EditBill.css";
 
 export default function EditSale() {
@@ -12,6 +14,7 @@ export default function EditSale() {
   const rawBillParam = params["*"] || params.billnumber || params.billNumber;
   const billNumber = rawBillParam ? decodeURIComponent(rawBillParam) : "";
   const { state } = useLocation();
+  const isStockReceive = state?.entryMode === "stockReceive";
 
   const [billNo, setBillNo] = useState(String(billNumber || "").toUpperCase());
   const [invoiceDate, setInvoiceDate] = useState(
@@ -38,6 +41,8 @@ export default function EditSale() {
 
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [showProductPopup, setShowProductPopup] = useState(false);
+  const [showCompanySearch, setShowCompanySearch] = useState(false);
+  const [companies, setCompanies] = useState([]);
   const [selectedRow, setSelectedRow] = useState(0);
   const [isExpired, setIsExpired] = useState(false);
   const [elapsedDays, setElapsedDays] = useState(0);
@@ -60,6 +65,11 @@ export default function EditSale() {
     "rate",
     "gst",
   ];
+
+  useEffect(() => {
+    if (!isStockReceive) return;
+    return subscribecompanies(setCompanies);
+  }, [isStockReceive]);
 
   // Initial Load & 2-Day Limit Validation
   useEffect(() => {
@@ -416,7 +426,7 @@ export default function EditSale() {
             {/* Action Bar Header */}
             <div className="edit-bill-header-bar">
               <div className="edit-bill-title">
-                <h2>Edit Purchase Invoice</h2>
+                <h2>{isStockReceive ? "Edit Stock Receive" : "Edit Purchase Invoice"}</h2>
                 <span className="edit-mode-badge">
                   <i className="bi bi-pencil-square"></i> Editing Mode
                 </span>
@@ -468,6 +478,7 @@ export default function EditSale() {
                 <label>Invoice Date</label>
                 <input
                   ref={dateRef}
+                  autoFocus={isStockReceive}
                   type="date"
                   className="edit-meta-input"
                   value={invoiceDate}
@@ -493,7 +504,11 @@ export default function EditSale() {
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
                       e.preventDefault();
-                      mobileRef.current?.focus();
+                      if (isStockReceive) {
+                        setShowCompanySearch(true);
+                      } else {
+                        mobileRef.current?.focus();
+                      }
                     }
                   }}
                   disabled={isExpired}
@@ -772,6 +787,27 @@ export default function EditSale() {
           </div>
         </main>
       </div>
+
+      {/* Company Search Popup Modal */}
+      <CompanyList
+        show={showCompanySearch}
+        companies={companies}
+        includeCustomers={isStockReceive}
+        onClose={() => {
+          setShowCompanySearch(false);
+          setTimeout(() => {
+            companyRef.current?.focus();
+          }, 50);
+        }}
+        onSelect={(company) => {
+          if (!company) return;
+          setCustomerName(company.companyName || "");
+          setMobile(company.phone || company.mobile || "");
+          setTimeout(() => {
+            mobileRef.current?.focus();
+          }, 100);
+        }}
+      />
 
       {/* Product List Search Popup Modal */}
       <ProductList

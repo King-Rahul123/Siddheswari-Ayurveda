@@ -302,7 +302,7 @@
     padding: 2px 4px;
     color: #526055;
     font-size: clamp(10px, .9vw, 14px);
-    line-height: 1.15;
+    line-height: 2.2;
     border-right: 2px solid #edf1ed;
 }
 
@@ -352,15 +352,15 @@
 }
 
 .invoice-table th:nth-child(1),
-.invoice-table td:nth-child(1) { width: 4%; }
+.invoice-table td:nth-child(1) { width: 2.5%; }
 .invoice-table th:nth-child(2),
-.invoice-table td:nth-child(2) { width: 25%; }
+.invoice-table td:nth-child(2) { width: 22%; }
 .invoice-table th:nth-child(3),
 .invoice-table td:nth-child(3) { width: 7%; }
 .invoice-table th:nth-child(4),
-.invoice-table td:nth-child(4) { width: 9%; }
+.invoice-table td:nth-child(4) { width: 6%; }
 .invoice-table th:nth-child(5),
-.invoice-table td:nth-child(5) { width: 5%; align-items: center; vertical-align: middle; text-align: center; }
+.invoice-table td:nth-child(5) { width: 4%; }
 .invoice-table th:nth-child(6),
 .invoice-table td:nth-child(6),
 .invoice-table th:nth-child(7),

@@ -145,7 +145,7 @@ export default function ShortExcess() {
         if (entry.movement === "receive") {
             const billId = entry.purchase.invoiceNo || entry.purchase.purchaseId;
             navigate(`/dashboard/sales/edit/${encodeURIComponent(billId)}`, {
-                state: entry.purchase,
+                state: { ...entry.purchase, entryMode: "stockReceive" },
             });
             return;
         }

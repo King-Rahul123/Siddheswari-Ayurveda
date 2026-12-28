@@ -31,93 +31,24 @@ router.get("/", async (req, res) => {
 
 const ExpiryReturn = require("../models/ExpiryReturn");
 
-// Get expiry stock (combines ExpiryReturn collection, actual Stock, and Product collections)
+// Get currently stocked batches for expiry monitoring.
 router.get("/expiry", async (req, res) => {
   try {
-    const expiryReturnList = await ExpiryReturn.find().sort({ createdAt: -1 });
-    const stockList = await Stock.find().sort({ createdAt: -1 });
-    const productList = await Product.find().sort({ createdAt: -1 });
-
-    const combinedMap = new Map();
-
-    // 1. Process items from ExpiryReturn collection (Saved / Actioned items)
-    expiryReturnList.forEach((e) => {
-      const obj = e.toObject();
-      const key = `${obj.itemCode || obj.productName}_${obj.batch || "default"}`;
-      combinedMap.set(key, {
-        id: obj._id,
-        _id: obj._id,
-        stockId: obj.stockId || obj.returnId || obj._id,
-        returnId: obj.returnId || "",
-        itemCode: obj.itemCode || "",
-        hsn: obj.hsn || "",
-        productName: obj.productName || "Unknown Product",
-        batch: obj.batch || "—",
-        expiryDate: obj.expiryDate || "",
-        mrp: Number(obj.mrp || 0),
-        rate: Number(obj.rate || 0),
-        qty: Number(obj.qty || 0),
-        actionStatus: obj.actionStatus || "Returned",
-        actionDate: obj.actionDate || obj.createdAt,
-        invoiceNumber: obj.invoiceNumber || "",
-        companyName: obj.companyName || "",
-        returnDate: obj.returnDate || "",
-        isExpiryReturn: true
-      });
-    });
-
-    // 2. Process items from Stock collection (Active expiring stock)
-    stockList.forEach((s) => {
-      const obj = s.toObject();
-      const key = `${obj.itemCode || obj.productName}_${obj.batch || "default"}`;
-      if (!combinedMap.has(key)) {
-        combinedMap.set(key, {
-          id: obj._id,
-          _id: obj._id,
-          stockId: obj.stockId || obj._id,
-          itemCode: obj.itemCode || "",
-          productName: obj.productName || "Unknown Product",
-          batch: obj.batch || "—",
-          expiryDate: obj.expiryDate || obj.expiry || "",
-          mrp: Number(obj.mrp || obj.rate || 0),
-          rate: Number(obj.rate || 0),
-          qty: Number(obj.qty || 0),
-          actionStatus: obj.actionStatus || ""
-        });
-      }
-    });
-
-    // 3. Process items from Product collection (if not already added by batch)
-    productList.forEach((p) => {
-      const obj = p.toObject();
-      const batches = Array.isArray(obj.batch) && obj.batch.length > 0
-        ? obj.batch
-        : [obj.batch || "—"];
-      const mrpVal = Array.isArray(obj.mrp) && obj.mrp.length > 0
-        ? Number(obj.mrp[0])
-        : Number(obj.mrp || 0);
-
-      batches.forEach((b) => {
-        const key = `${obj.itemCode || obj.productName}_${b || "default"}`;
-        if (!combinedMap.has(key)) {
-          combinedMap.set(key, {
-            id: obj._id,
-            _id: obj._id,
-            stockId: obj.itemCode || obj._id,
-            itemCode: obj.itemCode || "",
-            productName: obj.productName || "Unknown Product",
-            batch: b || "—",
-            expiryDate: obj.expiry || obj.expiryDate || "",
-            mrp: mrpVal,
-            rate: Number(obj.rate || 0),
-            qty: Number(obj.stock || 0),
-            actionStatus: obj.actionStatus || ""
-          });
-        }
-      });
-    });
-
-    const result = Array.from(combinedMap.values());
+    const stockList = await Stock.find({ qty: { $gt: 0 } }).sort({ createdAt: -1 });
+    const result = stockList.map((stock) => ({
+      id: stock._id,
+      _id: stock._id,
+      stockId: stock.stockId || stock._id,
+      itemCode: stock.itemCode || "",
+      hsn: stock.hsn || "",
+      productName: stock.productName || "Unknown Product",
+      batch: stock.batch || "—",
+      expiryDate: stock.expiryDate || "",
+      mrp: Number(stock.mrp || stock.rate || 0),
+      rate: Number(stock.rate || 0),
+      qty: Number(stock.qty || 0),
+      actionStatus: stock.actionStatus || "",
+    }));
     res.json(result);
   } catch (error) {
     res.status(500).json({ message: error.message });

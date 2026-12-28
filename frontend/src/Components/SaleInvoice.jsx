@@ -218,6 +218,26 @@ export default function SaleInvoice() {
   };
 
   const selectProductInRow = (rowIndex, product) => {
+    const availStock = product.stock !== undefined ? Number(product.stock) : undefined;
+    if (availStock !== undefined && (!Number.isFinite(availStock) || availStock <= 0)) {
+      setItems((prevItems) =>
+        prevItems.map((item, index) =>
+          index === rowIndex ? createEmptyItem() : item
+        )
+      );
+      setShowProductPopup(false);
+      setToast({
+        show: true,
+        message: `Selected product "${product.productName}" has no stock available`,
+        type: "error",
+      });
+      setTimeout(() => {
+        const rows = invoiceRef.current?.querySelectorAll("tbody tr");
+        rows?.[rowIndex]?.querySelector("input[name='productName']")?.focus();
+      }, 100);
+      return;
+    }
+
     setItems((prevItems) => {
       const updated = [...prevItems];
       const currentQty = Number(updated[rowIndex]?.qty || 0);
@@ -230,7 +250,6 @@ export default function SaleInvoice() {
 
       const batch = product.batch || "";
       let expiry = product.expiry || product.expiryDate || "";
-      const availStock = product.stock !== undefined ? Number(product.stock) : undefined;
 
       if (availStock !== undefined && newQty > availStock) {
         setToast({
@@ -755,7 +774,7 @@ export default function SaleInvoice() {
               <table className="invoice-table">
                 <thead>
                   <tr>
-                    <th>Sl No.</th>
+                    <th>#</th>
                     <th>Product</th>
                     <th>HSN</th>
                     <th>Batch</th>

@@ -184,6 +184,46 @@ const findStockForItem = async (item) => {
   const code = (item.itemCode || item.productId || "").toString().trim();
   const name = (item.productName || "").toString().trim();
   const targetStockId = item.stockId || item._id;
+  const batch = String(item.batch || "").trim();
+  const normalizedBatch = batch.toLowerCase();
+  const hasBatch = normalizedBatch && !["-", "—", "n/a"].includes(normalizedBatch);
+  const escapedBatch = batch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+  if (hasBatch) {
+    if (code) {
+      const stock = await Stock.findOne({
+        itemCode: code,
+        batch: new RegExp(`^${escapedBatch}$`, "i"),
+      });
+      if (stock) return stock;
+    }
+
+    if (!code && name) {
+      const stock = await Stock.findOne({
+        productName: new RegExp(`^${escapedName}$`, "i"),
+        batch: new RegExp(`^${escapedBatch}$`, "i"),
+      });
+      if (stock) return stock;
+    }
+
+    if (targetStockId) {
+      const stockOrConditions = [{ stockId: targetStockId }];
+      if (mongoose.Types.ObjectId.isValid(targetStockId)) {
+        stockOrConditions.push({ _id: targetStockId });
+      }
+      const stock = await Stock.findOne({ $or: stockOrConditions });
+      if (
+        stock &&
+        String(stock.batch || "").trim().toLowerCase() === normalizedBatch &&
+        (!code || String(stock.itemCode || "").trim() === code) &&
+        (code || !name || String(stock.productName || "").trim().toLowerCase() === name.toLowerCase())
+      ) {
+        return stock;
+      }
+    }
+    return null;
+  }
 
   if (targetStockId) {
     const stockOrConditions = [{ stockId: targetStockId }];
@@ -191,24 +231,82 @@ const findStockForItem = async (item) => {
       stockOrConditions.push({ _id: targetStockId });
     }
     const stock = await Stock.findOne({ $or: stockOrConditions });
-    if (stock) return stock;
+    if (
+      stock &&
+      (!code || String(stock.itemCode || "").trim() === code) &&
+      (code || !name || String(stock.productName || "").trim().toLowerCase() === name.toLowerCase())
+    ) {
+      return stock;
+    }
   }
 
-  if (code && item.batch) {
-    const stock = await Stock.findOne({ itemCode: code, batch: item.batch });
-    if (stock) return stock;
-  }
   if (code) {
-    const stock = await Stock.findOne({ itemCode: code });
-    if (stock) return stock;
+    const unbatchedStock = await Stock.findOne({
+      itemCode: code,
+      batch: { $in: [null, "", "-", "—"] },
+    });
+    if (unbatchedStock) return unbatchedStock;
+
+    const matchingStocks = await Stock.find({ itemCode: code }).limit(2);
+    if (matchingStocks.length === 1) return matchingStocks[0];
+  } else if (name) {
+    const nameRegex = new RegExp(`^${escapedName}$`, "i");
+    const unbatchedStock = await Stock.findOne({
+      productName: nameRegex,
+      batch: { $in: [null, "", "-", "—"] },
+    });
+    if (unbatchedStock) return unbatchedStock;
+
+    const matchingStocks = await Stock.find({ productName: nameRegex }).limit(2);
+    if (matchingStocks.length === 1) return matchingStocks[0];
   }
-  if (name) {
-    const nameRegex = new RegExp("^" + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + "$", "i");
-    return Stock.findOne(item.batch
-      ? { productName: nameRegex, batch: item.batch }
-      : { productName: nameRegex });
-  }
+
   return null;
+};
+
+const validateSaleStock = async (items) => {
+  const requestedByStock = new Map();
+
+  for (const item of items || []) {
+    const code = (item.itemCode || item.productId || "").toString().trim();
+    const name = (item.productName || "").toString().trim();
+    const qty = Number(item.qty || 0);
+    if (!Number.isFinite(qty) || qty <= 0) {
+      const error = new Error(`Invalid quantity for ${name || code || "item"}.`);
+      error.statusCode = 400;
+      throw error;
+    }
+
+    const stock = await findStockForItem(item);
+    if (!stock) {
+      const batch = String(item.batch || "").trim() || "—";
+      const error = new Error(
+        `No current stock was found for ${name || code || "item"} in batch ${batch}.`,
+      );
+      error.statusCode = 400;
+      throw error;
+    }
+
+    const stockId = String(stock._id);
+    const requested = requestedByStock.get(stockId) || {
+      qty: 0,
+      available: Number(stock.qty || 0),
+      name: name || code || "item",
+      batch: stock.batch || item.batch || "—",
+    };
+    requested.qty += qty;
+    requestedByStock.set(stockId, requested);
+  }
+
+  for (const requested of requestedByStock.values()) {
+    if (requested.qty > requested.available) {
+      const error = new Error(
+        `Insufficient stock for ${requested.name} in batch ${requested.batch}. Available: ${requested.available}, requested: ${requested.qty}.`,
+      );
+      error.statusCode = 400;
+      throw error;
+    }
+  }
 };
 
 const adjustSaleStock = async (items, amount) => {
@@ -216,14 +314,33 @@ const adjustSaleStock = async (items, amount) => {
     const qty = Number(item.qty || 0);
     if (qty <= 0) continue;
 
+    const stock = await findStockForItem(item);
+    if (amount < 0 && !stock) {
+      throw new Error(
+        `No current stock was found for ${item.productName || item.itemCode || "item"} in batch ${item.batch || "—"}.`,
+      );
+    }
+
+    if (stock && amount < 0) {
+      const updatedStock = await Stock.findOneAndUpdate(
+        { _id: stock._id, qty: { $gte: qty } },
+        { $inc: { qty: amount * qty } },
+        { new: true },
+      );
+      if (!updatedStock) {
+        const error = new Error(
+          `Insufficient current stock for ${item.productName || item.itemCode || "item"} in batch ${item.batch || stock.batch || "—"}.`,
+        );
+        error.statusCode = 400;
+        throw error;
+      }
+    } else if (stock) {
+      await Stock.findByIdAndUpdate(stock._id, { $inc: { qty: amount * qty } });
+    }
+
     const code = item.itemCode || item.productId;
     if (code) {
       await Product.findOneAndUpdate({ itemCode: code }, { $inc: { stock: amount * qty } });
-    }
-
-    const stock = await findStockForItem(item);
-    if (stock) {
-      await Stock.findByIdAndUpdate(stock._id, { $inc: { qty: amount * qty } });
     }
   }
 };
@@ -247,24 +364,7 @@ router.put("/:saleId", async (req, res) => {
     await adjustSaleStock(sale.items, 1);
     stockRestored = true;
 
-    for (const item of items) {
-      const qty = Number(item.qty || 0);
-      if (qty <= 0) {
-        const error = new Error(`Invalid quantity for ${item.productName || "item"}.`);
-        error.statusCode = 400;
-        throw error;
-      }
-      const stock = await findStockForItem(item);
-      const product = !stock && item.itemCode
-        ? await Product.findOne({ itemCode: item.itemCode })
-        : null;
-      const available = Number(stock?.qty ?? product?.stock ?? 0);
-      if (qty > available) {
-        const error = new Error(`Insufficient stock for ${item.productName || item.itemCode || "item"}. Available stock: ${available}.`);
-        error.statusCode = 400;
-        throw error;
-      }
-    }
+    await validateSaleStock(items);
 
     const processedItems = items.map((item) => {
       const mrp = Number(item.mrp || item.rate || 0);
@@ -454,61 +554,7 @@ router.post("/", async (req, res) => {
       return res.status(400).json({ message: "Sale must contain at least one item." });
     }
 
-    // Validate quantities and stock availability for all items BEFORE saving
-    for (const item of items) {
-      const code = (item.itemCode || item.productId || "").toString().trim();
-      const name = (item.productName || "").toString().trim();
-      const qtyNum = Number(item.qty || 0);
-
-      if (qtyNum <= 0) {
-        return res.status(400).json({
-          message: `Invalid quantity (${qtyNum}) for product "${name || code || 'Item'}". Quantity must be greater than 0.`
-        });
-      }
-
-      let availableStock = 0;
-      let stockDoc = null;
-
-      const targetStockId = item.stockId || item._id;
-      if (targetStockId) {
-        const stockOrConditions = [{ stockId: targetStockId }];
-        if (mongoose.Types.ObjectId.isValid(targetStockId)) {
-          stockOrConditions.push({ _id: targetStockId });
-        }
-        stockDoc = await Stock.findOne({ $or: stockOrConditions });
-      }
-
-      if (!stockDoc && code) {
-        if (item.batch) {
-          stockDoc = await Stock.findOne({ itemCode: code, batch: item.batch });
-        }
-        if (!stockDoc) {
-          stockDoc = await Stock.findOne({ itemCode: code });
-        }
-      } else if (!stockDoc && name) {
-        const nameRegex = new RegExp("^" + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + "$", "i");
-        stockDoc = item.batch
-          ? await Stock.findOne({ productName: nameRegex, batch: item.batch })
-          : await Stock.findOne({ productName: nameRegex });
-      }
-
-      if (stockDoc) {
-        availableStock = Number(stockDoc.qty || 0);
-      } else {
-        const prodDoc = code
-          ? await Product.findOne({ itemCode: code })
-          : await Product.findOne({ productName: new RegExp("^" + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + "$", "i") });
-        if (prodDoc) {
-          availableStock = Number(prodDoc.stock || 0);
-        }
-      }
-
-      if (qtyNum > availableStock) {
-        return res.status(400).json({
-          message: `Insufficient stock for product "${name || code}" (Batch: ${item.batch || 'DEFAULT'}). Available stock: ${availableStock}, Requested quantity: ${qtyNum}.`
-        });
-      }
-    }
+    await validateSaleStock(items);
 
     let saleId = saleData?.saleId;
     if (!saleId) {
@@ -562,49 +608,11 @@ router.post("/", async (req, res) => {
       console.error("Error generating PDF invoice:", pdfErr);
     }
 
-    // Decrease Product stock and Stock collection batch quantities for each sold item
-    for (const item of (items || [])) {
-      const code = item.itemCode || item.productId;
-      const qtyNum = Number(item.qty || 0);
-      if (qtyNum > 0) {
-        if (code) {
-          await Product.findOneAndUpdate(
-            { itemCode: code },
-            { $inc: { stock: -qtyNum } }
-          );
-        }
-
-        const targetStockId = item.stockId || item._id;
-        let updatedStock = null;
-        if (targetStockId) {
-          const stockFilter = mongoose.Types.ObjectId.isValid(targetStockId)
-            ? { $or: [{ stockId: targetStockId }, { _id: targetStockId }] }
-            : { stockId: targetStockId };
-
-          updatedStock = await Stock.findOneAndUpdate(
-            stockFilter,
-            { $inc: { qty: -qtyNum } },
-            { new: true }
-          );
-        }
-
-        if (!updatedStock && code && item.batch) {
-          await Stock.findOneAndUpdate(
-            { itemCode: code, batch: item.batch },
-            { $inc: { qty: -qtyNum } }
-          );
-        } else if (!updatedStock && code) {
-          await Stock.findOneAndUpdate(
-            { itemCode: code },
-            { $inc: { qty: -qtyNum } }
-          );
-        }
-      }
-    }
+    await adjustSaleStock(items, -1);
 
     res.status(201).json(sale);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    res.status(error.statusCode || 500).json({ message: error.message });
   }
 });
 
